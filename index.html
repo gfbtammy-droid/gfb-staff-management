@@ -457,14 +457,14 @@ VIEWS.appraisal = function (id) {
   <div class="card"><h3>Key Results Area &amp; Assessment Criteria</h3><div class="tbl-wrap"><table class="t rate"><thead><tr><th>KRA</th><th>Criteria</th>${cfg.scale.map(s => `<th class="n" style="text-align:center;white-space:normal;width:64px" title="${esc(s.desc)}">${s.v}<div class="small" style="font-weight:400">${esc((LANG === 'bm' ? s.bm : s.en).replace(' Expectations', '').replace(' Jangkaan', ''))}</div></th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table></div></div>
   <div class="card"><div class="grid g4" style="align-items:end">
     <div><div class="muted small">${t('HOD score')} (× ${pct(c && W.cfg ? W.cfg.hodWeight : cfg.hodWeight)})</div><div class="total" id="cHod">${c.hod === null ? '–' : fmt(c.hod)}</div><div class="small muted" id="cMiss">${c.missing ? c.missing + ' criteria not scored' : 'all criteria scored'}</div></div>
-    <label class="f"><span>${t('Self rating')} (1.00 – 4.00, × ${pct(W.cfg ? W.cfg.selfWeight : cfg.selfWeight)})</span><input class="in" type="number" min="1" max="4" step="0.01" data-b="selfRating" data-n="1" value="${W.selfRating ?? ''}" ${ro}></label>
+    <label class="f"><span>${t('Self rating')} (1.00 – 4.00, × ${pct(W.cfg ? W.cfg.selfWeight : cfg.selfWeight)}) · HOD enters from the employee's own form</span><input class="in" type="number" min="1" max="4" step="0.01" data-b="selfRating" data-n="1" value="${W.selfRating ?? ''}" ${ro}></label>
     <div><div class="muted small">${t('Final score')}</div><div class="total" id="cFinal">${c.final === null ? '–' : fmt(c.final)}</div><div class="small" id="cFinalNote" style="color:var(--amber)">${c.selfMissing ? 'waiting for self rating' : ''}</div></div>
     <div><div class="muted small">Increment / bonus guide</div><div class="b" id="cGuide">${c.band ? pct(c.band.incr) + ' · ' + c.band.bonus + ' month(s)' : '–'}</div><div class="small muted">guide only, not applied to pay</div></div></div>
     <div class="bands" id="cBands">${bandsSorted.map((b, bi) => `<div class="${c.band && c.band.name === b.name ? 'on b' + bi : ''}">${esc(LANG === 'bm' ? b.bm : b.name)}<br><span class="small">${fmt(b.min)}${bi ? ' – ' + fmt(bandsSorted[bi - 1].min - 0.01) : ' – 4.00'}</span></div>`).join('')}</div></div>
   <div class="card grid g3">
     <label class="f"><span>${t('Areas for improvement')}</span><textarea class="in" data-b="improve" ${ro}>${esc(W.improve)}</textarea></label>
     <label class="f"><span>${t('Trainings required / development measures')}</span><textarea class="in" data-b="training" ${ro}>${esc(W.training)}</textarea></label>
-    <label class="f"><span>${t('Employee comments / feedback')}</span><textarea class="in" data-b="comments" ${ro}>${esc(W.comments)}</textarea></label></div>
+    <label class="f"><span>${t('Employee comments / feedback')} <span class="muted">(HOD records)</span></span><textarea class="in" data-b="comments" ${ro}>${esc(W.comments)}</textarea></label></div>
   <div class="card"><h3>${t('Performance Improvement Plan (PIP)')}</h3><div class="grid g3">
     <label class="f"><span>PIP</span><select class="in" data-b="pip" ${ro}>${['', 'Required', 'Not Required'].map(o => `<option ${W.pip === o ? 'selected' : ''} value="${o}">${o || '—'}</option>`).join('')}</select></label>
     <label class="f"><span>Commencement date</span><input class="in" type="date" data-b="pipDate" value="${esc(W.pipDate)}" ${ro}></label>
@@ -607,7 +607,7 @@ VIEWS.scorecards = function () {
 };
 async function startMonth(dept, month) {
   const d = S.docs.dept[dept].data;
-  const staff = staffList().filter(s => s.active !== false && s.scorecard && s.dept === dept).sort((a, b) => a.code.localeCompare(b.code));
+  const staff = staffList().filter(s => s.active !== false && s.scorecard && s.grade !== 'Managerial' && s.dept === dept).sort((a, b) => a.code.localeCompare(b.code));
   if (!confirm(`Start ${monthName(month)} scorecard for ${deptName(dept)} with ${staff.length} staff?`)) return;
   const data = {month, status: 'Draft', docNo: d.docNo || '', gate: d.gate.map(g => ({...g, result: ''})), floor: d.floor, kpis: d.kpis.map(k => ({...k, actual: null, note: ''})),
     behaviour: clone(d.behaviour), staff: staff.map(s => ({code: s.code, name: s.short || s.name.split(' ')[0], scores: d.behaviour.map(() => null), worked: null, leave: null, ot15: null, ot20: null})),
@@ -742,7 +742,7 @@ function pasteHours() {
 }
 function addStaffToMonth(dept) {
   const have = new Set(W.staff.map(p => p.code));
-  const cand = staffList().filter(s => s.active !== false && !have.has(s.code) && (s.dept === dept || isAdmin()));
+  const cand = staffList().filter(s => s.active !== false && s.grade !== 'Managerial' && !have.has(s.code) && (s.dept === dept || isAdmin()));
   if (!cand.length) { toast('No other active staff to add'); return; }
   modal(`<h3>${t('Add staff')}</h3><select class="in" id="asSel" size="10">${cand.map(s => `<option value="${esc(s.code)}">${esc(s.code)} – ${esc(s.name)} (${esc(deptName(s.dept))})</option>`).join('')}</select>
     <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="asC">${t('Cancel')}</button><button class="btn p" id="asGo">Add</button></div>`, box => {
@@ -946,14 +946,14 @@ function staffForm(code) {
     <div class="grid g2"><label class="f"><span>${t('Position')}</span><input class="in" name="position" value="${esc(s.position)}"></label><label class="f"><span>Immediate superior</span><input class="in" name="superior" value="${esc(s.superior)}"></label></div>
     <div class="grid g2"><label class="f"><span>Grade (HR Infotech designation)</span><select class="in" name="grade">${['', 'Operator', 'Officer', 'Executive', 'Managerial'].map(g => `<option ${s.grade === g ? 'selected' : ''} value="${g}">${g || '—'}</option>`).join('')}</select></label><label class="f"><span>Join date</span><input class="in" type="date" name="joinDate" value="${esc(s.joinDate)}"></label></div>
     <div class="grid g2"><label class="f"><span>Home department (scorecard)</span>${dsel('dept', s.dept)}</label><label class="f"><span>Appraised under (who can see the appraisal)</span>${dsel('apprGroup', s.apprGroup || s.dept)}</label></div>
-    <div class="row"><label><input type="checkbox" name="scorecard" ${s.scorecard ? 'checked' : ''}> On the monthly scorecard</label><label><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}> Active</label></div>
+    <div class="row"><label><input type="checkbox" name="scorecard" ${s.scorecard && s.grade !== 'Managerial' ? 'checked' : ''} ${s.grade === 'Managerial' ? 'disabled' : ''}> On the monthly scorecard${s.grade === 'Managerial' ? ' <span class="muted small">(not for Managerial)</span>' : ''}</label><label><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}> Active</label></div>
     <div class="small muted" style="margin:8px 0">Tip: put supervisors/HODs under “Supervisors” so they do not see their own appraisal.</div>
     <div id="stErr" class="err hide"></div>
     <div class="row" style="margin-top:12px">${doc ? `<button class="btn d" id="stDel">${t('Delete')}</button>` : ''}<span class="sp"></span><button class="btn" id="stC">${t('Cancel')}</button><button class="btn p" id="stS">${t('Save')}</button></div>`, box => {
     box.querySelector('#stC').onclick = closeModal;
     box.querySelector('#stS').onclick = async () => {
       const o = {...s}; box.querySelectorAll('[name]').forEach(el => o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim());
-      o.code = o.code.toUpperCase(); const err = box.querySelector('#stErr');
+      o.code = o.code.toUpperCase(); if (o.grade === 'Managerial') o.scorecard = false; const err = box.querySelector('#stErr');
       if (!/^[A-Z0-9-]{3,12}$/.test(o.code) || !o.name) { err.textContent = 'Employee ID (letters/numbers) and full name are required.'; err.classList.remove('hide'); return; }
       if (!doc && S.docs.staff[o.code]) { err.textContent = 'This Employee ID already exists.'; err.classList.remove('hide'); return; }
       try { await save('staff', o.code, o.dept, o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); render(); } catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); }
@@ -1041,7 +1041,7 @@ VIEWS.users = async function () {
   const codes = deptList().map(d => d.code);
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Users')}</h2><div class="sub">Who can sign in and what they can do</div></div></div>
   <div class="info"><b>To add a person:</b> Supabase dashboard → <b>Authentication</b> → <b>Users</b> → <b>Add user</b> → <b>Create new user</b> → type email + password, tick <b>Auto Confirm User</b> → <b>Create user</b>. They then appear below as <i>Pending</i>; set the role and department(s) here and click Save.<br>
-  <b>Roles:</b> Admin = HR, sees and approves everything, changes settings · HOD = scores appraisals/scorecards/CAPA for the ticked departments, cannot approve · Viewer = read only for the ticked departments · Pending = no access.</div>
+  <b>Who signs in:</b> only HR and HODs. Staff do not sign in; the HOD enters their self-rating and comments from the paper form.<br><b>Roles:</b> Admin = HR, sees and approves everything, changes settings · HOD = scores appraisals/scorecards/CAPA for the ticked departments, cannot approve · Viewer = read only for the ticked departments (e.g. a director) · Pending = no access.</div>
   <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Departments</th><th>Active</th><th></th></tr></thead><tbody>
   ${users.map((u, i) => `<tr data-u="${i}"><td>${esc(u.email)}</td><td><input class="in" name="name" value="${esc(u.display_name)}"></td>
     <td><select class="in" name="role">${['Admin', 'HOD', 'Viewer', 'Pending'].map(r => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
