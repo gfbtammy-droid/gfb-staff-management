@@ -259,7 +259,7 @@ const role = () => (S.me && S.me.active ? S.me.role : 'Pending');
 const isAdmin = () => role() === 'Admin';
 const myDepts = () => isAdmin() ? deptList().map(d => d.code) : (S.me && S.me.depts) || [];
 const canEditDept = dept => isAdmin() || (role() === 'HOD' && myDepts().includes(dept));
-const canEditDoc = doc => doc && (doc.data || doc).status !== 'Approved' && (isAdmin() || (canEditDept(doc.dept) && !(doc.coll === 'appraisal' && (doc.data || doc).status === 'Submitted')));  // approved = locked; submitted appraisal = with HR
+const canEditDoc = doc => doc && (doc.data || doc).status !== 'Approved' && (isAdmin() || (canEditDept(doc.dept) && !((doc.coll === 'appraisal' || doc.coll === 'scorecard') && (doc.data || doc).status === 'Submitted')));  // approved = locked; submitted appraisal = with HR
 
 /* =================================================================== data helpers */
 const deptList = () => Object.values(S.docs.dept).map(d => ({code: d.id, ...d.data})).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
@@ -710,6 +710,7 @@ VIEWS.scorecard = function (id) {
     <div class="sub">${esc(W.docNo || deptDoc.docNo || '')} · Monthly Performance &amp; Control Scorecard</div></div><div class="row">${chip(W.status || 'Draft')}</div></div>
   <div id="staleNote" class="err hide">Someone else saved this scorecard while you had it open. <a href="#" id="reload">Reload it</a> before saving.</div>
   ${W.importNote ? `<div class="note">⚠ Imported from Excel: ${esc(W.importNote)}</div>` : ''}
+  ${W.status === 'Approved' ? `<div class="info">Approved by HR and locked. Print it for signing.${adm ? ' Use Reopen to change it.' : ''}</div>` : W.status === 'Submitted' ? `<div class="info">${adm ? 'Submitted for your review: check the figures, then <b>Approve</b>, or <b>Return to HOD</b> with a reason.' : 'Submitted to HR for review. It is locked until HR approves it or returns it to you.'}</div>` : (W.returnNote ? `<div class="note">Returned by HR: ${esc(W.returnNote)}</div>` : '')}
   <div class="grid g4" style="margin-bottom:16px">
     <div class="stat"><div class="k">Team KPI score</div><div class="v" id="sTp">${fmt(c.teamProd, 3)}</div><div class="s" id="sTpw">of ${fmt(c.kpiWeight, 2)} max${Math.abs(c.kpiWeight - 0.6) > 1e-9 ? ' ⚠ weights should total 0.60' : ''}</div></div>
     <div class="stat"><div class="k">Gate factor</div><div class="v" id="sGf" style="color:${c.gateFactor < 1 ? 'var(--red)' : 'var(--green)'}">${c.gateFactor}</div><div class="s" id="sGfs">${c.critFails} critical fail(s) · floor ${pct(W.floor)}</div></div>
@@ -739,10 +740,11 @@ VIEWS.scorecard = function (id) {
   ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
   <div class="sticky-actions row">
     ${ed ? `<button class="btn p" id="cSave">${t('Save')}</button>` : ''}
-    ${ed && W.status !== 'Submitted' ? `<button class="btn" id="cSubmit">${t('Submit')}${adm ? '' : ' to HR'}</button>` : ''}
-    ${adm && W.status !== 'Approved' ? `<button class="btn" id="cApprove">${t('Approve')}</button>` : ''}
+    ${ed && W.status === 'Draft' ? `<button class="btn" id="cSubmit">${t('Submit')}${adm ? '' : ' to HR'}</button>` : ''}
+    ${adm && W.status !== 'Approved' ? `<button class="btn" id="cApprove">✔ ${t('Approve')}</button>` : ''}
+    ${adm && W.status === 'Submitted' ? `<button class="btn" id="cReturn">↩ Return to HOD</button>` : ''}
     ${adm && W.status === 'Approved' ? `<button class="btn" id="cReopen">${t('Reopen')}</button>` : ''}
-    <button class="btn" id="cPrint">${t('Print')}</button><span class="sp"></span>${adm ? `<button class="btn d" id="cDel">${t('Delete')}</button>` : ''}</div>`;
+    ${W.status === 'Approved' ? `<button class="btn" id="cPrint">⎙ ${t('Print')}</button>` : `<span class="small muted">Printing opens after HR approval</span>`}<span class="sp"></span>${adm ? `<button class="btn d" id="cDel">${t('Delete')}</button>` : ''}</div>`;
   bindInputs($('#main'), () => recalcScorecard());
   const rl = $('#reload'); if (rl) rl.onclick = e => { e.preventDefault(); DIRTY = false; W = null; render(); };
   const sh = $('#stdHelp'); if (sh) sh.onclick = () => { const d = prompt('Working days in ' + monthName(W.month) + '? (standard hours = days × 9)'); if (d && +d > 0) { W.stdHours = +d * 9; DIRTY = true; document.querySelector('[data-b=stdHours]').value = W.stdHours; recalcScorecard(); } };
@@ -751,7 +753,7 @@ VIEWS.scorecard = function (id) {
   const ab = $('#addStaffBtn'); if (ab) ab.onclick = () => addStaffToMonth(doc.dept);
   const act = async status => {
     if (status === 'Submitted' || status === 'Approved') { const cc = Calc.scorecard(W); const todo = cc.gateMissing + cc.actualsMissing + cc.staff.filter(s => s.missing).length; if (todo && !confirm(todo + ' item(s) still blank (blank counts as 0). Continue?')) return; }
-    const data = clone(W); if (status) data.status = status;
+    const data = clone(W); if (status) data.status = status; if (status === 'Submitted' || status === 'Approved') delete data.returnNote;
     try { await save('scorecard', id, doc.dept, data, W._base); DIRTY = false; W = null; toast('Saved'); render(); } catch (e) { toast(errMsg(e), true); }
   };
   const b = x => $('#' + x);
@@ -759,7 +761,8 @@ VIEWS.scorecard = function (id) {
   b('cSubmit') && (b('cSubmit').onclick = () => act('Submitted'));
   b('cApprove') && (b('cApprove').onclick = () => act('Approved'));
   b('cReopen') && (b('cReopen').onclick = () => act('Submitted'));
-  b('cPrint').onclick = () => printScorecard(W, doc);
+  b('cReturn') && (b('cReturn').onclick = () => { const why = prompt('Reason for returning to the HOD (shown on the scorecard):', W.returnNote || ''); if (why === null) return; W.returnNote = why; act('Draft'); });
+  b('cPrint') && (b('cPrint').onclick = () => printScorecard(W, doc));
   b('cDel') && (b('cDel').onclick = async () => { if (!confirm('Delete this month permanently?')) return; try { await del('scorecard', id); DIRTY = false; W = null; go('#/scorecards'); } catch (e) { toast(errMsg(e), true); } });
 };
 function rerenderKeep() { const d = DIRTY; VIEWS.scorecard(W._key[1]); DIRTY = d; }
@@ -1100,7 +1103,7 @@ const REPORTS = [
   ['appr-summary', 'Appraisal – yearly summary', 'year'],
   ['appr-forms', 'Appraisal – approved individual forms, by department / whole year (batch print)', 'year'],
   ['sc-month', 'Scorecard – monthly summary (all departments)', 'month'],
-  ['sc-forms', 'Scorecard – all full scorecards for a month (batch print)', 'month'],
+  ['sc-forms', 'Scorecard – approved full scorecards for a month (batch print)', 'month'],
   ['sc-year', 'Scorecard – yearly incentive report', 'year'],
   ['capa', 'Show cause – monthly / yearly report', 'period'],
   ['warn', 'Staff warnings – monthly / yearly report', 'period'],
@@ -1132,7 +1135,7 @@ function buildReport() {
   }
   if (RP.type === 'sc-month' || RP.type === 'sc-forms') {
     const list = Object.values(S.docs.scorecard).filter(d => d.data.month === RP.month && deptOK(d.dept) && scDepts().some(x => x.code === d.dept)).sort((a, b) => a.dept.localeCompare(b.dept));
-    if (RP.type === 'sc-forms') return {title: `Scorecards ${monthName(RP.month)}`, sub: `${deptLabel} · ${list.length} scorecards`, batch: () => list.forEach(d => printScorecard(d.data, d)), count: list.length, landscape: true};
+    if (RP.type === 'sc-forms') { const ok = list.filter(d => d.data.status === 'Approved'); return {title: `Scorecards ${monthName(RP.month)}`, sub: `${deptLabel} · ${ok.length} approved scorecard(s)` + (list.length > ok.length ? ` · ${list.length - ok.length} not yet approved (not printed)` : ''), batch: () => ok.forEach(d => printScorecard(d.data, d)), count: ok.length, landscape: true}; }
     const csv = [['Department', 'Month', 'Status', 'Employee ID', 'Staff', 'Credited hrs', 'Att. factor', 'Team KPI', 'Behaviour', 'Base score', 'Gate factor', 'Incentive (RM)']];
     let grand = 0;
     const html = `<h4>Department summary</h4><table><tr><th>Department</th><th>Status</th><th class="n">Team KPI (max 0.60)</th><th class="n">Gate factor</th><th class="n">Amber / red</th><th class="n">Staff</th><th class="n">Base RM</th><th class="n">Total payout</th></tr>

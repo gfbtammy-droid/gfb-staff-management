@@ -208,6 +208,9 @@ begin
     if p_coll = 'appraisal' and found and v_old.data->>'status' = 'Submitted' then
       raise exception 'Penilaian ini sedang disemak oleh HR / This appraisal is with HR for review. Ask HR to return it to you';
     end if;
+    if p_coll = 'scorecard' and found and v_old.data->>'status' = 'Submitted' then
+      raise exception 'Kad skor ini sedang disemak oleh HR / This scorecard is with HR for review. Ask HR to return it to you';
+    end if;
   end if;
 
   if found and p_base is not null and date_trunc('milliseconds', v_old.updated_at) <> date_trunc('milliseconds', p_base) then
