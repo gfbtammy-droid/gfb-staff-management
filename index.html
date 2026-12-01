@@ -113,6 +113,7 @@ table.t tfoot td{font-weight:700;background:#f7f3fd;border-top:1px solid var(--l
 .legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);flex-wrap:wrap}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .loading{padding:60px;text-align:center;color:var(--ink2)}
+.rp-prev table{border-collapse:collapse;width:100%;margin-bottom:12px;font-size:12px}.rp-prev td,.rp-prev th{border:1px solid #e3dcef;padding:4px 6px;text-align:left}.rp-prev th{background:#f3eefb}.rp-prev .n{text-align:right}.rp-prev .c{text-align:center}.rp-prev h4{margin:10px 0 6px;color:#5a3f8c}
 @media (max-width:900px){
   #app{grid-template-columns:1fr}
   #side{position:fixed;left:0;top:0;bottom:0;width:240px;transform:translateX(-100%);transition:.2s;z-index:40}
@@ -188,7 +189,7 @@ function downloadCSV(name, rows) {
 /* =================================================================== language */
 const BM = {
   appName:'Prestasi Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
-  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran',
+  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', Reports:'Laporan',
   'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
   'Export CSV':'Eksport CSV', Search:'Cari', All:'Semua', Department:'Jabatan', Year:'Tahun', Month:'Bulan', Status:'Status', Name:'Nama', Position:'Jawatan',
   'HOD score':'Skor HOD', 'Self rating':'Penilaian kendiri', 'Final score':'Skor akhir', Rating:'Penarafan', Incentive:'Insentif', Total:'Jumlah',
@@ -299,7 +300,7 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('beforeunload', e => { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
 
 function nav() {
-  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'CAPA', '⚑'], ['warnings', 'Warnings', '⚠'], ['staff', 'Staff', '☺']];
+  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'CAPA', '⚑'], ['warnings', 'Warnings', '⚠'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
   if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
   const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards'}[cur] || cur;
   $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
@@ -547,7 +548,9 @@ function letterhead(title, ref) {
 }
 const PRINT_CSS = `body{font:11.5px/1.4 Arial,sans-serif;color:#111;margin:18px}table{border-collapse:collapse;width:100%;margin-bottom:10px}td,th{border:1px solid #999;padding:4px 6px;vertical-align:top}th{background:#eee;text-align:left}
 .n{text-align:right}.c{text-align:center}h4{margin:12px 0 4px;font-size:12.5px}.sig td{height:60px;width:33%}.bm{display:block;color:#555;font-style:italic;font-size:10.5px}@page{size:A4;margin:12mm}`;
+let CAPTURE = null;  // when an array, print functions collect their HTML instead of opening a window (batch printing)
 function outputDoc(html, title) {
+  if (CAPTURE) { CAPTURE.push(html); return; }
   const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this site to print', true); return; }
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${html}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
 }
@@ -919,6 +922,132 @@ VIEWS.warnings = function () {
     <table class="sig"><tr><td>Prepared by (HR)<br><br><br>Name / Date:</td><td>Reviewed by<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, 'Staff warning record');
 };
 
+/* =================================================================== reports (monthly / yearly / batch print) */
+const REPORTS = [
+  ['appr-summary', 'Appraisal – yearly summary', 'year'],
+  ['appr-forms', 'Appraisal – all individual forms (batch print)', 'year'],
+  ['sc-month', 'Scorecard – monthly summary (all departments)', 'month'],
+  ['sc-forms', 'Scorecard – all full scorecards for a month (batch print)', 'month'],
+  ['sc-year', 'Scorecard – yearly incentive report', 'year'],
+  ['capa', 'CAPA – monthly / yearly report', 'period'],
+  ['warn', 'Staff warnings – monthly / yearly report', 'period'],
+  ['staff', 'Staff list', 'none']];
+let RP = {type: 'appr-summary', year: null, month: null, dept: '', status: '', from: '', to: ''};
+const inPeriod = (date, from, to) => { const m = (date || '').slice(0, 7); return m && (!from || m >= from) && (!to || m <= to); };
+function buildReport() {
+  const D = RP.dept, cfg = apprCfg(), bandsSorted = cfg.bands.slice().sort((x, y) => y.min - x.min);
+  const deptOK = d => !D || d === D;
+  const deptLabel = D ? deptName(D) : 'All departments';
+  if (RP.type === 'appr-summary' || RP.type === 'appr-forms') {
+    const list = Object.values(S.docs.appraisal).filter(d => +d.data.year === +RP.year && deptOK(d.dept) && (!RP.status || d.data.status === RP.status))
+      .sort((a, b) => (a.dept + a.data.name).localeCompare(b.dept + b.data.name));
+    if (RP.type === 'appr-forms') return {title: `Appraisal forms ${RP.year}`, sub: `${deptLabel} · ${list.length} forms`, batch: () => list.forEach(d => printAppraisal(d.data, d)), count: list.length};
+    const rows = list.map(d => ({d, c: apprCalc(d.data)}));
+    const byDept = {}; rows.forEach(r => { (byDept[r.d.dept] = byDept[r.d.dept] || []).push(r); });
+    const bandCount = b => rows.filter(r => r.c.band && r.c.band.name === b.name).length;
+    const avg = a => { const v = a.filter(x => x !== null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+    const html = `<h4>Rating distribution</h4><table><tr>${bandsSorted.map(b => `<th class="c">${esc(b.name)}<br><span style="font-weight:400">${fmt(b.min)}+</span></th>`).join('')}<th class="c">No final score yet</th><th class="c">Total</th></tr>
+      <tr>${bandsSorted.map(b => `<td class="c"><b>${bandCount(b)}</b></td>`).join('')}<td class="c">${rows.filter(r => r.c.final === null).length}</td><td class="c">${rows.length}</td></tr></table>
+      <h4>By department</h4><table><tr><th>Department</th><th class="n">Staff</th><th class="n">Avg HOD score</th><th class="n">Avg final</th><th class="n">Approved</th><th class="n">Self-rating missing</th></tr>
+      ${Object.entries(byDept).map(([k, rs]) => `<tr><td>${esc(deptName(k))}</td><td class="n">${rs.length}</td><td class="n">${fmt(avg(rs.map(r => r.c.hod)))}</td><td class="n">${fmt(avg(rs.map(r => r.c.final)))}</td><td class="n">${rs.filter(r => r.d.data.status === 'Approved').length}</td><td class="n">${rs.filter(r => r.c.selfMissing).length}</td></tr>`).join('')}</table>
+      <h4>Staff</h4><table><tr><th>ID</th><th>Name</th><th>Department</th><th>Position</th>${cfg.kras.map(k => `<th class="n">${esc(k.name)}</th>`).join('')}<th class="n">HOD</th><th class="n">Self</th><th class="n">Final</th><th>Rating</th><th>Increment / bonus guide</th><th>Status</th></tr>
+      ${rows.map(({d, c}) => `<tr><td>${esc(d.data.staff)}</td><td>${esc(d.data.name)}</td><td>${esc(deptName(d.dept))}</td><td>${esc(d.data.position)}</td>${c.kraScores.map(v => `<td class="n">${fmt(v)}</td>`).join('')}<td class="n">${c.hod === null ? '' : fmt(c.hod)}</td><td class="n">${c.self === null ? '' : fmt(c.self)}</td><td class="n"><b>${c.final === null ? '' : fmt(c.final)}</b></td><td>${c.band ? esc(c.band.name) : ''}</td><td>${c.band ? pct(c.band.incr) + ' · ' + c.band.bonus + ' mth' : ''}</td><td>${esc(d.data.status)}</td></tr>`).join('')}</table>
+      <div style="font-size:10.5px;color:#555">Increment / bonus guide is from the template and is not applied to pay automatically.</div>`;
+    return {title: `ANNUAL APPRAISAL SUMMARY ${RP.year}`, sub: deptLabel, html, landscape: true,
+      csv: [['Employee ID', 'Name', 'Department', 'Position', ...cfg.kras.map(k => k.name), 'HOD score', 'Self rating', 'Final', 'Rating', 'Increment guide', 'Bonus guide (months)', 'Status'],
+        ...rows.map(({d, c}) => [d.data.staff, d.data.name, deptName(d.dept), d.data.position, ...c.kraScores, c.hod ?? '', c.self ?? '', c.final === null ? '' : Calc.r2(c.final), c.band ? c.band.name : '', c.band ? pct(c.band.incr) : '', c.band ? c.band.bonus : '', d.data.status])]};
+  }
+  if (RP.type === 'sc-month' || RP.type === 'sc-forms') {
+    const list = Object.values(S.docs.scorecard).filter(d => d.data.month === RP.month && deptOK(d.dept) && scDepts().some(x => x.code === d.dept)).sort((a, b) => a.dept.localeCompare(b.dept));
+    if (RP.type === 'sc-forms') return {title: `Scorecards ${monthName(RP.month)}`, sub: `${deptLabel} · ${list.length} scorecards`, batch: () => list.forEach(d => printScorecard(d.data, d)), count: list.length, landscape: true};
+    const csv = [['Department', 'Month', 'Status', 'Employee ID', 'Staff', 'Credited hrs', 'Att. factor', 'Team KPI', 'Behaviour', 'Base score', 'Gate factor', 'Incentive (RM)']];
+    let grand = 0;
+    const html = `<h4>Department summary</h4><table><tr><th>Department</th><th>Status</th><th class="n">Team KPI (max 0.60)</th><th class="n">Gate factor</th><th class="n">Amber / red</th><th class="n">Staff</th><th class="n">Base RM</th><th class="n">Total payout</th></tr>
+      ${list.map(d => { const c = Calc.scorecard(d.data); grand += c.total; return `<tr><td>${esc(deptName(d.dept))}</td><td>${esc(d.data.status)}</td><td class="n">${fmt(c.teamProd, 3)}</td><td class="n">${c.gateFactor}</td><td class="n">${c.ambers} / ${c.reds}</td><td class="n">${d.data.staff.length}</td><td class="n">${rm(d.data.base)}</td><td class="n"><b>${rm(c.total)}</b></td></tr>`; }).join('')}
+      <tr><td colspan="7"><b>Total all departments</b></td><td class="n"><b>${rm(grand)}</b></td></tr></table>
+      ${list.map(d => { const c = Calc.scorecard(d.data); return `<h4>${esc(deptName(d.dept))} – incentive by staff</h4><table><tr><th>ID</th><th>Staff</th><th class="n">Credited hrs</th><th class="n">Att. factor</th><th class="n">Team KPI</th><th class="n">Behaviour</th><th class="n">Base score</th><th class="n">Gate</th><th class="n">Incentive</th></tr>
+        ${d.data.staff.map((p, i) => { const q = c.staff[i]; csv.push([deptName(d.dept), d.data.month, d.data.status, p.code, p.name, Calc.r2(q.credited), Calc.r2(q.factor * 1e4) / 1e4, Calc.r2(c.teamProd * 1e4) / 1e4, Calc.r2(q.behaviour * 1e4) / 1e4, Calc.r2(q.baseScore * 1e4) / 1e4, c.gateFactor, Calc.r2(q.incentive)]);
+          return `<tr><td>${esc(p.code)}</td><td>${esc(staffName(p.code))}</td><td class="n">${fmt(q.credited)}</td><td class="n">${pct(q.factor)}</td><td class="n">${fmt(c.teamProd, 4)}</td><td class="n">${fmt(q.behaviour, 4)}</td><td class="n">${fmt(q.baseScore, 4)}</td><td class="n">${c.gateFactor}</td><td class="n">${rm(q.incentive)}</td></tr>`; }).join('')}
+        <tr><td colspan="8"><b>Total</b></td><td class="n"><b>${rm(c.total)}</b></td></tr></table>`; }).join('')}`;
+    return {title: `MONTHLY SCORECARD & INCENTIVE REPORT – ${monthName(RP.month).toUpperCase()}`, sub: deptLabel, html, csv, landscape: true};
+  }
+  if (RP.type === 'sc-year') {
+    const depts = scDepts().filter(x => deptOK(x.code)); const csv = [['Department', 'Employee ID', 'Staff', ...MONTHS, 'Year total (RM)']];
+    const months = MONTHS.map((m, i) => `${RP.year}-${String(i + 1).padStart(2, '0')}`);
+    let html = `<h4>Payout by department (RM)</h4><table><tr><th>Department</th>${MONTHS.map(m => `<th class="n">${m}</th>`).join('')}<th class="n">Total</th></tr>`;
+    const per = depts.map(dp => { const calc = months.map(m => { const d = S.docs.scorecard[`${dp.code}-${m}`]; return d ? {d, c: Calc.scorecard(d.data)} : null; }); return {dp, calc}; });
+    per.forEach(({dp, calc}) => { const tot = calc.reduce((a, x) => a + (x ? x.c.total : 0), 0); html += `<tr><td>${esc(deptName(dp.code))}</td>${calc.map(x => `<td class="n">${x ? fmt(x.c.total, 0) : ''}</td>`).join('')}<td class="n"><b>${fmt(tot)}</b></td></tr>`; });
+    html += `</table>`;
+    per.forEach(({dp, calc}) => {
+      const codes = [...new Set(calc.filter(Boolean).flatMap(x => x.d.data.staff.map(p => p.code)))];
+      html += `<h4>${esc(deptName(dp.code))} – incentive by staff (RM)</h4><table><tr><th>ID</th><th>Staff</th>${MONTHS.map(m => `<th class="n">${m}</th>`).join('')}<th class="n">Total</th></tr>`;
+      codes.forEach(code => { let tot = 0; const cells = calc.map(x => { if (!x) return ''; const i = x.d.data.staff.findIndex(p => p.code === code); if (i < 0) return ''; const v = x.c.staff[i].incentive; tot += v; return Calc.r2(v); });
+        csv.push([deptName(dp.code), code, staffName(code), ...cells, Calc.r2(tot)]);
+        html += `<tr><td>${esc(code)}</td><td>${esc(staffName(code))}</td>${cells.map(v => `<td class="n">${v === '' ? '' : fmt(v, 0)}</td>`).join('')}<td class="n"><b>${fmt(tot)}</b></td></tr>`; });
+      html += `<tr><td colspan="2"><b>Team KPI score</b></td>${calc.map(x => `<td class="n">${x ? fmt(x.c.teamProd, 2) : ''}</td>`).join('')}<td></td></tr><tr><td colspan="2"><b>Gate factor</b></td>${calc.map(x => `<td class="n">${x ? x.c.gateFactor : ''}</td>`).join('')}<td></td></tr></table>`;
+    });
+    return {title: `YEARLY INCENTIVE REPORT ${RP.year}`, sub: deptLabel, html, csv, landscape: true};
+  }
+  const period = `${RP.from ? monthName(RP.from) : 'start'} to ${RP.to ? monthName(RP.to) : 'now'}`;
+  if (RP.type === 'capa') {
+    const list = Object.values(S.docs.capa).map(d => ({dept: d.dept, ...d.data})).filter(c => deptOK(c.dept) && inPeriod(c.date, RP.from, RP.to) && (!RP.status || c.status === RP.status || (RP.status === 'Overdue' && capaOverdue(c))))
+      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const cnt = (f) => list.filter(f).length;
+    const html = `<h4>Summary</h4><table><tr><th>Total</th><th>Open</th><th>In progress</th><th>Closed</th><th>Overdue</th><th>With staff warning</th></tr><tr><td class="c">${list.length}</td><td class="c">${cnt(c => c.status === 'Open')}</td><td class="c">${cnt(c => c.status === 'In progress')}</td><td class="c">${cnt(c => c.status === 'Closed')}</td><td class="c">${cnt(capaOverdue)}</td><td class="c">${cnt(c => isWarning(c.decision))}</td></tr></table>
+      <h4>CAPA list</h4><table><tr><th>No</th><th>Date</th><th>Dept</th><th>Source</th><th>Non-conformance</th><th>Root cause</th><th>Corrective action</th><th>Staff</th><th>Decision</th><th>Owner</th><th>Due</th><th>Status</th></tr>
+      ${list.map(c => `<tr><td>${esc(c.no)}</td><td>${dmy(c.date)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.source)}</td><td>${esc(c.desc)}</td><td>${esc(c.rootCause)}</td><td>${esc(c.corrective)}</td><td>${esc(c.staffName)}</td><td>${esc(c.decision)}</td><td>${esc(c.owner)}</td><td>${dmy(c.due)}</td><td>${capaOverdue(c) ? 'Overdue' : esc(c.status)}</td></tr>`).join('') || '<tr><td colspan="12">No CAPA in this period.</td></tr>'}</table>`;
+    return {title: 'CAPA REPORT', sub: `${deptLabel} · ${period}`, html, landscape: true,
+      csv: [['No', 'Date', 'Department', 'Source', 'Non-conformance', 'Severity', 'Root cause', 'Corrective action', 'Preventive action', 'Staff', 'Decision', 'Owner', 'Due', 'Status', 'Closed on'], ...list.map(c => [c.no, dmy(c.date), deptName(c.dept), c.source, c.desc, c.severity, c.rootCause, c.corrective, c.preventive, c.staffName, c.decision, c.owner, dmy(c.due), c.status, dmy(c.closedDate)])]};
+  }
+  if (RP.type === 'warn') {
+    const list = Object.values(S.docs.capa).map(d => ({dept: d.dept, ...d.data})).filter(w => isWarning(w.decision) && deptOK(w.dept) && inPeriod(w.warnDate || w.date, RP.from, RP.to))
+      .sort((a, b) => (a.warnDate || a.date || '').localeCompare(b.warnDate || b.date || ''));
+    const html = `<h4>Summary by level</h4><table><tr>${WARN_LEVELS.map(l => `<th class="c">${l}</th>`).join('')}<th class="c">Total</th></tr><tr>${WARN_LEVELS.map(l => `<td class="c">${list.filter(w => w.decision === l).length}</td>`).join('')}<td class="c">${list.length}</td></tr></table>
+      <h4>Warnings</h4><table><tr><th>Date</th><th>ID</th><th>Staff</th><th>Department</th><th>Level</th><th>Reason</th><th>CAPA no</th><th>Issued by</th><th>Letter ref</th><th>Acknowledged</th></tr>
+      ${list.map(w => `<tr><td>${dmy(w.warnDate || w.date)}</td><td>${esc(w.staffCode)}</td><td>${esc(w.staffName)}</td><td>${esc(deptName(w.dept))}</td><td>${esc(w.decision)}</td><td>${esc(w.desc)}</td><td>${esc(w.no)}</td><td>${esc(w.issuedBy)}</td><td>${esc(w.letterRef)}</td><td>${dmy(w.ackDate)}</td></tr>`).join('') || '<tr><td colspan="10">No warnings in this period.</td></tr>'}</table>`;
+    return {title: 'STAFF WARNING REPORT', sub: `${deptLabel} · ${period}`, html, landscape: true,
+      csv: [['Date', 'Employee ID', 'Staff', 'Department', 'Level', 'Reason', 'CAPA no', 'Issued by', 'Letter ref', 'Acknowledged'], ...list.map(w => [dmy(w.warnDate || w.date), w.staffCode, w.staffName, deptName(w.dept), w.decision, w.desc, w.no, w.issuedBy, w.letterRef, dmy(w.ackDate)])]};
+  }
+  const list = staffList().filter(x => x.active !== false && deptOK(x.dept)).sort((a, b) => (a.dept + a.name).localeCompare(b.dept + b.name));
+  return {title: 'STAFF LIST', sub: `${deptLabel} · active staff ${list.length}`,
+    html: `<table><tr><th>ID</th><th>Name</th><th>Position</th><th>Grade</th><th>Join date</th><th>Department</th><th>Immediate superior</th><th>Performance record</th></tr>${list.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.position)}</td><td>${esc(x.grade)}</td><td>${dmy(x.joinDate)}</td><td>${esc(deptName(x.dept))}</td><td>${esc(x.superior)}</td><td>${x.scorecard ? 'Monthly + yearly' : 'Yearly only'}</td></tr>`).join('')}</table>`,
+    csv: [['Employee ID', 'Name', 'Position', 'Grade', 'Join date', 'Department', 'Immediate superior', 'Performance record'], ...list.map(x => [x.code, x.name, x.position, x.grade, dmy(x.joinDate), deptName(x.dept), x.superior, x.scorecard ? 'Monthly scorecard + yearly appraisal' : 'Yearly appraisal only'])]};
+}
+VIEWS.reports = function () {
+  const now = new Date(); const thisYear = now.getFullYear();
+  const apprYears = [...new Set(Object.values(S.docs.appraisal).map(d => +d.data.year))];
+  const scMonths = [...new Set(Object.values(S.docs.scorecard).map(d => d.data.month))].sort().reverse();
+  const years = [...new Set([thisYear, ...apprYears, ...scMonths.map(m => +m.slice(0, 4))])].sort((a, b) => b - a);
+  if (!RP.year) RP.year = apprYears.length ? Math.max(...apprYears) : thisYear;
+  if (!RP.month) RP.month = scMonths[0] || todayISO().slice(0, 7);
+  if (!RP.from) { RP.from = thisYear + '-01'; RP.to = todayISO().slice(0, 7); }
+  const kind = (REPORTS.find(r => r[0] === RP.type) || REPORTS[0])[2];
+  const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
+  const statusOpts = RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', 'Open', 'In progress', 'Closed', 'Overdue'] : null;
+  const r = buildReport();
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Reports')}</h2><div class="sub">Print or export monthly and yearly reports, or print a whole batch of individual forms at once</div></div></div>
+  <div class="card"><div class="grid g4" style="align-items:end">
+    <label class="f" style="grid-column:span 2"><span>Report</span><select class="in" id="rType">${REPORTS.map(([k, l]) => `<option value="${k}" ${RP.type === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    ${kind === 'year' ? `<label class="f"><span>${t('Year')}</span><select class="in" id="rYear">${years.map(y => `<option ${+RP.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>` : ''}
+    ${kind === 'month' ? `<label class="f"><span>${t('Month')}</span><input class="in" type="month" id="rMonth" value="${esc(RP.month)}"></label>` : ''}
+    ${kind === 'period' ? `<label class="f"><span>From month</span><input class="in" type="month" id="rFrom" value="${esc(RP.from)}"></label><label class="f"><span>To month</span><input class="in" type="month" id="rTo" value="${esc(RP.to)}"></label>` : ''}
+    <label class="f"><span>${t('Department')}</span><select class="in" id="rDept"><option value="">${t('All')}</option>${depts.map(d => `<option value="${esc(d.code)}" ${RP.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select></label>
+    ${statusOpts ? `<label class="f"><span>${t('Status')}</span><select class="in" id="rStatus">${statusOpts.map(o => `<option value="${o}" ${RP.status === o ? 'selected' : ''}>${o || t('All')}</option>`).join('')}</select></label>` : ''}
+  </div>
+  ${kind === 'period' ? `<div class="row small" style="margin:-4px 0 10px"><span class="muted">Quick pick:</span>${[['This month', todayISO().slice(0, 7), todayISO().slice(0, 7)], ['This year', thisYear + '-01', thisYear + '-12'], ['Last year', (thisYear - 1) + '-01', (thisYear - 1) + '-12'], ['FY ' + thisYear + ' (Jul–Jun)', (thisYear - 1) + '-07', thisYear + '-06']].map(([l, f, to]) => `<button class="btn sm" data-qp="${f}|${to}">${l}</button>`).join('')}</div>` : ''}
+  <div class="row"><button class="btn p" id="rPrint">⎙ ${t('Print')}${r.batch ? ` (${r.count})` : ''}</button>${r.csv ? `<button class="btn" id="rCsv">${t('Export CSV')}</button>` : ''}<span class="small muted">${r.batch ? 'Each form prints on its own page.' : 'Tip: in the print window choose “Save as PDF” to keep a copy.'}</span></div></div>
+  <div class="card"><h3>Preview <small>· ${esc(r.title)} · ${esc(r.sub)}</small></h3>${r.batch ? `<div class="muted">${r.count} form(s) will print, one per page.</div>` : `<div class="tbl-wrap" style="padding:10px;max-height:65vh"><div class="rp-prev">${r.html}</div></div>`}</div>`;
+  const set = (id, k) => { const el = $('#' + id); if (el) el.onchange = e => { RP[k] = e.target.value; if (k === 'type') RP.status = ''; render(); }; };
+  set('rType', 'type'); set('rYear', 'year'); set('rMonth', 'month'); set('rFrom', 'from'); set('rTo', 'to'); set('rDept', 'dept'); set('rStatus', 'status');
+  document.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => { [RP.from, RP.to] = b.dataset.qp.split('|'); render(); });
+  $('#rPrint').onclick = () => {
+    const x = buildReport();
+    if (x.batch) { if (!x.count) { toast('Nothing to print for this selection'); return; } CAPTURE = []; try { x.batch(); } finally { const pages = CAPTURE; CAPTURE = null; outputDoc((x.landscape ? '<style>@page{size:A4 landscape}</style>' : '') + pages.map((p, i) => `<div style="${i ? 'page-break-before:always' : ''}">${p}</div>`).join(''), x.title); } return; }
+    outputDoc((x.landscape ? '<style>@page{size:A4 landscape}</style>' : '') + letterhead(x.title, x.sub + ' · printed ' + dmy(todayISO())) + x.html + `<table class="sig"><tr><td>Prepared by<br><br><br>Name / Date:</td><td>Checked by<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, x.title);
+  };
+  const c = $('#rCsv'); if (c) c.onclick = () => { const x = buildReport(); downloadCSV(x.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv', x.csv); };
+};
+
 /* =================================================================== staff */
 let STF = {q: '', dept: '', inactive: false};
 VIEWS.staff = function () {
@@ -928,14 +1057,14 @@ VIEWS.staff = function () {
     <div class="card"><div class="row" style="margin-bottom:12px"><input class="in" style="max-width:240px" id="stQ" placeholder="${t('Search')}…" value="${esc(STF.q)}">
     <select class="in" style="width:auto" id="stD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${deptList().map(d => `<option value="${esc(d.code)}" ${STF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
     <label class="small"><input type="checkbox" id="stI" ${STF.inactive ? 'checked' : ''}> show inactive</label><span class="sp"></span><span class="small muted">${list.length} staff</span></div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>Short name</th><th>${t('Position')}</th><th>Grade</th><th>Join date</th><th>${t('Department')}</th><th>Appraised under</th><th>Immediate superior</th><th>Scorecard</th><th>Active</th></tr></thead><tbody>
-    ${list.map(s => `<tr class="${isAdmin() ? 'click' : ''}" data-st="${esc(s.code)}"><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.short)}</td><td>${esc(s.position)}</td><td>${esc(s.grade)}</td><td>${dmy(s.joinDate)}</td><td>${esc(deptName(s.dept))}</td><td>${esc(deptName(s.apprGroup || s.dept))}</td><td>${esc(s.superior)}</td><td>${s.scorecard ? '✔' : ''}</td><td>${s.active === false ? 'No' : 'Yes'}</td></tr>`).join('')}
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>Short name</th><th>${t('Position')}</th><th>Grade</th><th>Join date</th><th>${t('Department')}</th><th>Appraised under</th><th>Immediate superior</th><th>Performance record</th><th>Active</th></tr></thead><tbody>
+    ${list.map(s => `<tr class="${isAdmin() ? 'click' : ''}" data-st="${esc(s.code)}"><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.short)}</td><td>${esc(s.position)}</td><td>${esc(s.grade)}</td><td>${dmy(s.joinDate)}</td><td>${esc(deptName(s.dept))}</td><td>${esc(deptName(s.apprGroup || s.dept))}</td><td>${esc(s.superior)}</td><td>${s.scorecard ? '<span class="chip b0">Monthly + yearly</span>' : '<span class="chip c-Draft">Yearly only</span>'}</td><td>${s.active === false ? 'No' : 'Yes'}</td></tr>`).join('')}
     </tbody></table></div></div>`;
   $('#stQ').oninput = e => { STF.q = e.target.value; clearTimeout(STF._t); STF._t = setTimeout(() => { render(); const q = $('#stQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
   $('#stD').onchange = e => { STF.dept = e.target.value; render(); };
   $('#stI').onchange = e => { STF.inactive = e.target.checked; render(); };
   if (isAdmin()) { document.querySelectorAll('[data-st]').forEach(r => r.onclick = () => staffForm(r.dataset.st)); $('#stNew').onclick = () => staffForm(null); }
-  $('#stCsv').onclick = () => downloadCSV('staff.csv', [['Employee ID', 'Name', 'Short name', 'Position', 'Grade', 'Join date', 'Department', 'Appraised under', 'Immediate superior', 'On scorecard', 'Active'], ...list.map(s => [s.code, s.name, s.short, s.position, s.grade, dmy(s.joinDate), deptName(s.dept), deptName(s.apprGroup || s.dept), s.superior, s.scorecard ? 'Yes' : 'No', s.active === false ? 'No' : 'Yes'])]);
+  $('#stCsv').onclick = () => downloadCSV('staff.csv', [['Employee ID', 'Name', 'Short name', 'Position', 'Grade', 'Join date', 'Department', 'Appraised under', 'Immediate superior', 'Performance record', 'Active'], ...list.map(s => [s.code, s.name, s.short, s.position, s.grade, dmy(s.joinDate), deptName(s.dept), deptName(s.apprGroup || s.dept), s.superior, s.scorecard ? 'Monthly scorecard + yearly appraisal' : 'Yearly appraisal only', s.active === false ? 'No' : 'Yes'])]);
 };
 function staffForm(code) {
   const doc = code ? S.docs.staff[code] : null; const s = doc ? clone(doc.data) : {active: true, scorecard: false};
@@ -946,13 +1075,14 @@ function staffForm(code) {
     <div class="grid g2"><label class="f"><span>${t('Position')}</span><input class="in" name="position" value="${esc(s.position)}"></label><label class="f"><span>Immediate superior</span><input class="in" name="superior" value="${esc(s.superior)}"></label></div>
     <div class="grid g2"><label class="f"><span>Grade (HR Infotech designation)</span><select class="in" name="grade">${['', 'Operator', 'Officer', 'Executive', 'Managerial'].map(g => `<option ${s.grade === g ? 'selected' : ''} value="${g}">${g || '—'}</option>`).join('')}</select></label><label class="f"><span>Join date</span><input class="in" type="date" name="joinDate" value="${esc(s.joinDate)}"></label></div>
     <div class="grid g2"><label class="f"><span>Home department (scorecard)</span>${dsel('dept', s.dept)}</label><label class="f"><span>Appraised under (who can see the appraisal)</span>${dsel('apprGroup', s.apprGroup || s.dept)}</label></div>
-    <div class="row"><label><input type="checkbox" name="scorecard" ${s.scorecard && s.grade !== 'Managerial' ? 'checked' : ''} ${s.grade === 'Managerial' ? 'disabled' : ''}> On the monthly scorecard${s.grade === 'Managerial' ? ' <span class="muted small">(not for Managerial)</span>' : ''}</label><label><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}> Active</label></div>
+    <div class="grid g2"><label class="f"><span>Performance record</span><select class="in" name="scorecard" ${s.grade === 'Managerial' ? 'disabled' : ''}><option value="no" ${!s.scorecard || s.grade === 'Managerial' ? 'selected' : ''}>Yearly appraisal only</option><option value="yes" ${s.scorecard && s.grade !== 'Managerial' ? 'selected' : ''}>Monthly scorecard + yearly appraisal</option></select>${s.grade === 'Managerial' ? '<span class="small muted">Managerial: yearly only</span>' : ''}</label>
+    <label class="f"><span>&nbsp;</span><label><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}> Active</label></label></div>
     <div class="small muted" style="margin:8px 0">Tip: put supervisors/HODs under “Supervisors” so they do not see their own appraisal.</div>
     <div id="stErr" class="err hide"></div>
     <div class="row" style="margin-top:12px">${doc ? `<button class="btn d" id="stDel">${t('Delete')}</button>` : ''}<span class="sp"></span><button class="btn" id="stC">${t('Cancel')}</button><button class="btn p" id="stS">${t('Save')}</button></div>`, box => {
     box.querySelector('#stC').onclick = closeModal;
     box.querySelector('#stS').onclick = async () => {
-      const o = {...s}; box.querySelectorAll('[name]').forEach(el => o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim());
+      const o = {...s}; box.querySelectorAll('[name]').forEach(el => o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim()); o.scorecard = o.scorecard === 'yes';
       o.code = o.code.toUpperCase(); if (o.grade === 'Managerial') o.scorecard = false; const err = box.querySelector('#stErr');
       if (!/^[A-Z0-9-]{3,12}$/.test(o.code) || !o.name) { err.textContent = 'Employee ID (letters/numbers) and full name are required.'; err.classList.remove('hide'); return; }
       if (!doc && S.docs.staff[o.code]) { err.textContent = 'This Employee ID already exists.'; err.classList.remove('hide'); return; }
