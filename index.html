@@ -340,7 +340,7 @@ function render() {
   window.scrollTo(0, 0);
 }
 function modal(html, onReady) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hide'); onReady && onReady($('#modalBox')); }
-function closeModal() { $('#modal').classList.add('hide'); $('#modalBox').innerHTML = ''; }
+function closeModal() { $('#modal').classList.add('hide'); $('#modalBox').innerHTML = ''; $('#modalBox').style.maxWidth = ''; }
 $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
 
 
@@ -371,7 +371,7 @@ function sortTable(tbl, col, dir) {
 function setupSort() {
   const view = parseHash().v;
   document.querySelectorAll('#main table.t').forEach((tbl, ti) => {
-    if (tbl.dataset.sortReady || !tbl.tHead || !tbl.tBodies[0]) return;
+    if (tbl.dataset.sortReady || tbl.classList.contains('nosort') || !tbl.tHead || !tbl.tBodies[0]) return;
     tbl.dataset.sortReady = '1';
     if (tbl.querySelector('tbody [rowspan], tbody input, tbody select, tbody textarea') || tbl.tBodies[0].rows.length < 2) return;
     const key = view + ':' + ti;
@@ -961,6 +961,7 @@ VIEWS.case = function (id) {
       <label class="f"><span>2. Consequences – impact on production, quality, safety or colleagues</span><textarea class="in" data-b="consequences" ${ro}>${esc(W.consequences)}</textarea></label>
       <div class="f"><span class="small muted">3. Explanation required – specific questions the employee must answer in writing</span><div style="margin-top:6px">${list('questions', 'e.g. Why were you asleep during working hours?', false)}</div></div>`}
   </div>
+  ${adm ? scanCard(W) : ''}
   <div class="card"><h3>Issue to employee &amp; employee response</h3><div class="grid g4">
     <label class="f"><span>Show cause issued on</span><input class="in" type="date" data-b="issueDate" value="${esc(W.issueDate)}" ${ro}></label>
     <label class="f"><span>Written response due by</span><input class="in" type="date" data-b="responseDue" value="${esc(W.responseDue)}" ${ro}></label>
@@ -1024,8 +1025,144 @@ VIEWS.case = function (id) {
   b('kFile') && (b('kFile').onclick = () => act('Filed'));
   b('kReopen') && (b('kReopen').onclick = () => act('Submitted to HR'));
   b('kPrint').onclick = () => printCase(W, doc);
-  b('kDel') && (b('kDel').onclick = async () => { if (!confirm('Delete this case permanently?')) return; try { await del('capa', id); DIRTY = false; W = null; go('#/capa'); } catch (e) { toast(errMsg(e), true); } });
+  b('kDel') && (b('kDel').onclick = async () => { if (!confirm('Delete this case permanently?')) return; try { const paths = (doc.data.scans || []).map(s => s.path); await del('capa', id); if (paths.length) await sb.storage.from('scans').remove(paths).catch(() => {}); DIRTY = false; W = null; go('#/capa'); } catch (e) { toast(errMsg(e), true); } });
+  if (adm) bindScans(id, doc);
 };
+
+/* ---- signed paper form: upload scan, read it with AI, HR reviews before anything is applied ---- */
+function scanCard(W) {
+  const sc = W.scans || [];
+  return `<div class="card"><h3>Signed paper form <small>· HR only · upload the scan, let AI fill the fields below, then check each one</small></h3>
+    ${sc.length ? `<div class="tbl-wrap"><table class="t nosort"><thead><tr><th>File</th><th>Uploaded</th><th></th></tr></thead><tbody>${sc.map((s, i) => `<tr><td>${esc(s.name)}</td><td>${dmyt(s.at)} · ${esc(s.by || '')}</td>
+      <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-scanview="${i}">View</button> ${W.status !== 'Filed' ? `<button class="btn sm p" data-scanread="${i}">✨ Read &amp; fill</button> ` : ''}<button class="btn sm d" data-scandel="${i}">Remove</button></td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="small muted">No scan yet. After the employee and HR have filled in the printed form, scan it (PDF) or take a clear photo and upload it here.</div>`}
+    <div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">⬆ Upload signed form (PDF or photo)<input type="file" id="scanFile" accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label>
+    <span class="small muted">Kept privately with this case; only HR can open it. Reading sends the scan once to the Claude API (Anthropic) and nothing is changed until you apply it.</span></div></div>`;
+}
+async function shrinkImage(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+  const img = await createImageBitmap(file).catch(() => null); if (!img) return file;
+  const max = 2400, k = Math.min(1, max / Math.max(img.width, img.height));
+  if (k === 1 && file.size < 3 * 1024 * 1024) return file;
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return await new Promise(res => c.toBlob(b => res(new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', {type: 'image/jpeg'})), 'image/jpeg', 0.88));
+}
+function bindScans(id, doc) {
+  const m = $('#main');
+  const saveScans = async list => {
+    const cur = S.docs.capa[id]; const data = clone(cur.data); data.scans = list;
+    const r = await save('capa', id, cur.dept, data, W._base);
+    W.scans = list; W._base = r.updated_at;
+  };
+  const f = m.querySelector('#scanFile');
+  f && (f.onchange = async () => {
+    let file = f.files[0]; if (!file) return;
+    if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(file.type)) { toast('Upload a PDF, JPG, PNG or WEBP file. iPhone HEIC photos: choose "Most Compatible" in Camera settings, or scan with Notes / Files.', true); return; }
+    try {
+      file = await shrinkImage(file);
+      if (file.size > 20 * 1024 * 1024) { toast('The file is larger than 20 MB. Scan at 200–300 dpi and try again.', true); return; }
+      const ext = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      const path = `showcause/${id}/${Date.now()}.${ext}`;
+      toast('Uploading…');
+      const {error} = await sb.storage.from('scans').upload(path, file, {contentType: file.type, upsert: false});
+      if (error) throw error;
+      const entry = {path, name: f.files[0].name, type: file.type, size: file.size, at: new Date().toISOString(), by: (S.me && (S.me.display_name || S.me.email)) || ''};
+      try { await saveScans([...(S.docs.capa[id].data.scans || []), entry]); }
+      catch (e) { await sb.storage.from('scans').remove([path]).catch(() => {}); throw e; }
+      const d = DIRTY; VIEWS.case(id); DIRTY = d; toast('Scan uploaded');
+      if (W.status !== 'Filed' && confirm('Scan uploaded. Read it now and fill in the form fields?')) readScan(id, entry);
+    } catch (e) { toast('Upload failed: ' + errMsg(e), true); }
+  });
+  m.querySelectorAll('[data-scanview]').forEach(bt => bt.onclick = async () => {
+    const s = (W.scans || [])[+bt.dataset.scanview]; const w = window.open('', '_blank');
+    const {data, error} = await sb.storage.from('scans').createSignedUrl(s.path, 300);
+    if (error || !data) { w && w.close(); toast('Cannot open the scan: ' + errMsg(error), true); return; }
+    if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+  });
+  m.querySelectorAll('[data-scanread]').forEach(bt => bt.onclick = () => readScan(id, (W.scans || [])[+bt.dataset.scanread]));
+  m.querySelectorAll('[data-scandel]').forEach(bt => bt.onclick = async () => {
+    const s = (W.scans || [])[+bt.dataset.scandel];
+    if (!confirm(`Remove the scan "${s.name}" from this case? The file is deleted.`)) return;
+    try { await saveScans((W.scans || []).filter(x => x.path !== s.path)); await sb.storage.from('scans').remove([s.path]); const d = DIRTY; VIEWS.case(id); DIRTY = d; toast('Scan removed'); }
+    catch (e) { toast(errMsg(e), true); }
+  });
+}
+async function readScan(id, scan) {
+  modal(`<h3>Reading the signed form…</h3><div class="small muted">This usually takes 20–60 seconds. Keep this page open.</div>`);
+  let res;
+  try {
+    const {data, error} = await sb.functions.invoke('read-scan', {body: {path: scan.path, caseId: id}});
+    if (error) { let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {} throw new Error(msg); }
+    if (!data || data.error) throw new Error((data && data.error) || 'No answer');
+    res = data.fields || {};
+  } catch (e) { closeModal(); toast(errMsg(e), true); return; }
+  scanReview(id, res);
+}
+// rows: [label, path in W, kind]; kind: text | long | date | bool | int | decision | lines
+const SCAN_ROWS = [
+  ['Explanation required (one question per line)', 'questions', 'lines', 'questions'],
+  ['Employee response (word for word)', 'response', 'long', 'response'],
+  ['Employee refused to complete', 'refused', 'bool', 'refused'],
+  ['Witness (refused to complete)', 'witness', 'text', 'witness'],
+  ['Company decision', 'decision', 'decision', 'decision'],
+  ['Suspension without pay', 'suspend.on', 'bool', 'suspend_on'], ['Suspension days', 'suspend.days', 'int', 'suspend_days'], ['Suspension effective', 'suspend.from', 'date', 'suspend_from'],
+  ['Free meal suspended', 'meal.on', 'bool', 'meal_on'], ['Free meal days', 'meal.days', 'int', 'meal_days'], ['Free meal effective', 'meal.from', 'date', 'meal_from'],
+  ["Manager's notes", 'managerNotes', 'long', 'manager_notes'],
+  ['Decision date', 'decisionDate', 'date', 'decision_date'],
+  ['Approved by', 'approvedBy', 'text', 'approved_by'],
+  ['Employee signed the acknowledgement', 'ack.signed', 'bool', 'ack_signed'], ['Employee acknowledgement date', 'ack.date', 'date', 'ack_date'],
+  ['Employee refused to sign', 'ack.refused', 'bool', 'ack_refused'], ['Witness (refused to sign)', 'ack.witness', 'text', 'ack_witness'],
+  ['HR has signed the HR record', 'hr.signed', 'bool', 'hr_signed'], ['HR personnel', 'hr.name', 'text', 'hr_name'], ['HR date', 'hr.date', 'date', 'hr_date']];
+const getPath = (o, p) => p.split('.').reduce((a, k) => a == null ? undefined : a[k], o);
+const setPathW = (o, p, v) => { const ks = p.split('.'); ks.slice(0, -1).forEach(k => { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; }); o[ks[ks.length - 1]] = v; };
+function scanReview(id, F) {
+  const att = W.formType === 'Attendance';
+  const norm = (kind, v) => kind === 'lines' ? (v || []).filter(Boolean).join('\n') : kind === 'bool' ? !!v : v == null ? '' : String(v);
+  const show = (kind, v) => kind === 'bool' ? (v ? 'Yes' : 'No') : kind === 'date' ? (v ? dmy(v) : '') : esc(v).replace(/\n/g, '<br>');
+  const rows = SCAN_ROWS.filter(([, p, kind, k]) => !(att && p === 'questions')).map(([label, p, kind, k]) => {
+    const now = norm(kind, getPath(W, p)), got = norm(kind, F[k]);
+    const has = kind === 'bool' ? got === true || now === true : got !== '' || now !== '';
+    return {label, p, kind, k, now, got, has, pick: (kind === 'bool' ? got === true : got !== '') && got !== now && !(kind === 'lines' && now !== '')};  // printed questions came from the app: keep them unless blank
+  }).filter(r => r.has);
+  const input = (r, i) => {
+    const a = `data-sv="${i}"`;
+    if (r.kind === 'bool') return `<label><input type="checkbox" ${a} ${r.got ? 'checked' : ''}> Yes</label>`;
+    if (r.kind === 'long' || r.kind === 'lines') return `<textarea class="in" ${a} rows="${r.kind === 'long' ? 5 : 3}">${esc(r.got)}</textarea>`;
+    if (r.kind === 'date') return `<input class="in" type="date" ${a} value="${esc(r.got)}">`;
+    if (r.kind === 'int') return `<input class="in num" type="number" min="1" ${a} value="${esc(r.got)}">`;
+    if (r.kind === 'decision') return `<select class="in" ${a}><option value=""></option>${DECISION_OPTS.map(([en]) => `<option ${r.got === en ? 'selected' : ''}>${esc(en)}</option>`).join('')}</select>`;
+    return `<input class="in" ${a} value="${esc(r.got)}">`;
+  };
+  const unclear = (F.unclear || []).filter(Boolean);
+  modal(`<h3>Check what was read from the scan</h3>
+    <div class="err" style="margin-bottom:8px">AI can misread handwriting. Open the scan beside this window and compare every ticked row before applying. The employee's response must match the paper word for word; [?] marks a word that could not be read.</div>
+    ${unclear.length ? `<div class="info small"><b>Not sure about:</b><ul style="margin:4px 0 0 18px">${unclear.map(u => `<li>${esc(u)}</li>`).join('')}</ul></div>` : ''}
+    ${F.approver_signed === false && F.approved_by ? '<div class="small muted">No signature was seen beside "Approved by".</div>' : ''}
+    <div style="max-height:58vh;overflow:auto;margin-top:8px"><table class="t nosort"><thead><tr><th style="width:34px">Use</th><th>Field</th><th>Now in the app</th><th style="width:44%">Read from the scan (you can correct it)</th></tr></thead><tbody>
+    ${rows.length ? rows.map((r, i) => `<tr><td><input type="checkbox" data-su="${i}" ${r.pick ? 'checked' : ''}></td><td>${esc(r.label)}</td><td class="small">${show(r.kind, r.now) || '<span class="muted">blank</span>'}</td><td>${input(r, i)}</td></tr>`).join('') : '<tr><td colspan="4" class="muted">Nothing was read from these sections of the form.</td></tr>'}
+    </tbody></table></div>
+    <div class="row" style="margin-top:12px"><span class="small muted">Nothing is saved until you press Save on the case.</span><span class="sp"></span><button class="btn" id="svC">${t('Cancel')}</button><button class="btn p" id="svGo">Apply ticked fields</button></div>`, box => {
+    const q = x => box.querySelector(x); box.style.maxWidth = '1000px';
+    box.querySelectorAll('[data-sv]').forEach(el => el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input', () => { const c = box.querySelector(`[data-su="${el.dataset.sv}"]`); if (c) c.checked = true; }));
+    q('#svC').onclick = closeModal;
+    q('#svGo').onclick = () => {
+      let n = 0;
+      rows.forEach((r, i) => {
+        if (!box.querySelector(`[data-su="${i}"]`).checked) return;
+        const el = box.querySelector(`[data-sv="${i}"]`);
+        let v = r.kind === 'bool' ? el.checked : el.value;
+        if (r.kind === 'int') v = v === '' ? null : +v;
+        if (r.kind === 'lines') v = String(v).split('\n').map(s => s.trim()).filter(Boolean);
+        setPathW(W, r.p, v); n++;
+      });
+      closeModal();
+      if (!n) return;
+      DIRTY = true; VIEWS.case(id); DIRTY = true;
+      toast(`${n} field(s) filled from the scan. Check them on the page, then press Save.`);
+    };
+  });
+}
 function printCase(c, doc) {
   const att = c.formType === 'Attendance'; const TYPES = att ? ATT_TYPES : MIS_TYPES;
   const bx = on => on ? '☒' : '☐';
