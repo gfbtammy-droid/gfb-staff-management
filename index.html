@@ -259,7 +259,7 @@ const role = () => (S.me && S.me.active ? S.me.role : 'Pending');
 const isAdmin = () => role() === 'Admin';
 const myDepts = () => isAdmin() ? deptList().map(d => d.code) : (S.me && S.me.depts) || [];
 const canEditDept = dept => isAdmin() || (role() === 'HOD' && myDepts().includes(dept));
-const canEditDoc = doc => doc && (doc.data || doc).status !== 'Approved' && (isAdmin() || canEditDept(doc.dept));  // approved = locked; Admin uses Reopen
+const canEditDoc = doc => doc && (doc.data || doc).status !== 'Approved' && (isAdmin() || (canEditDept(doc.dept) && !(doc.coll === 'appraisal' && (doc.data || doc).status === 'Submitted')));  // approved = locked; submitted appraisal = with HR
 
 /* =================================================================== data helpers */
 const deptList = () => Object.values(S.docs.dept).map(d => ({code: d.id, ...d.data})).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
@@ -298,7 +298,7 @@ function caseNext(c) {
 }
 const caseSuspension = c => [c.suspend && c.suspend.on ? `Suspension without pay ${c.suspend.days || '?'} day(s) from ${dmy(c.suspend.from)}` : '', c.meal && c.meal.on ? `Free meal suspended ${c.meal.days || '?'} day(s) from ${dmy(c.meal.from)}` : ''].filter(Boolean).join('; ');
 // view of a case as a warning-register row
-const wv = w => ({...w, warnDate: w.decisionDate || w.incidentDate || w.date, issuedBy: w.approvedBy, letterRef: w.no, ackDate: (w.ack || {}).date || ((w.ack || {}).refused ? 'Refused – witness ' + ((w.ack || {}).witness || '') : ''), desc: caseSummary(w), extra: caseSuspension(w)});
+const wv = w => ({...w, warnDate: w.decisionDate || w.incidentDate || w.date, issuedBy: w.approvedBy, letterRef: w.no, ackDate: (w.ack || {}).signed ? 'Signed' : ((w.ack || {}).refused ? 'Refused – witness ' + ((w.ack || {}).witness || '') : ''), desc: caseSummary(w), extra: caseSuspension(w)});
 function warningsOf(code, exceptId) {  // a staff's formal warnings (oldest first)
   return Object.entries(S.docs.capa).filter(([id, d]) => id !== exceptId && d.data.staffCode === code && isWarning(d.data.decision))
     .map(([id, d]) => wv({id, ...d.data, dept: d.dept})).sort((a, b) => (a.warnDate || '').localeCompare(b.warnDate || ''));
@@ -487,7 +487,7 @@ function startAppraisals() {
 function newAppraisal(s, year, cfg) {
   return {staff: s.code, name: s.name, position: s.position, deptName: deptName(s.dept), superior: s.superior || '', year, period: `${year}/01 ~ ${year}/12`,
     scores: new Array(cfg.kras.reduce((a, k) => a + k.items.length, 0)).fill(null), selfRating: null, improve: '', training: '', comments: '', pip: '', pipRemarks: '', pipDate: '',
-    targets: new Array(cfg.kras.reduce((a, k) => a + k.items.length, 0)).fill(''), sign: {}, status: 'Draft',
+    targets: new Array(cfg.kras.reduce((a, k) => a + k.items.length, 0)).fill(''), targetScores: new Array(cfg.kras.reduce((a, k) => a + k.items.length, 0)).fill(null), sign: {}, status: 'Draft',
     cfg: {kras: cfg.kras.map(k => ({name: k.name, weight: k.weight, n: k.items.length})), hodWeight: cfg.hodWeight, selfWeight: cfg.selfWeight, bands: cfg.bands}};
 }
 
@@ -499,11 +499,12 @@ VIEWS.appraisal = function (id) {
   const ed = canEditDoc(doc), adm = isAdmin();
   const cfg = apprCfg(); const c = apprCalc(W);
   const ro = ed ? '' : 'disabled';
+  const prevA = S.docs.appraisal[W.staff + '-' + (+W.year - 1)]; const prevT = prevA ? (prevA.data.targetScores || []) : [];
   let i = 0;
   const rowsHtml = cfg.kras.map((k, ki) => k.items.map((it, j) => {
     const idx = i++; const v = N(W.scores[idx]);
     return `<tr>${j === 0 ? `<td class="kra" rowspan="${k.items.length}">${esc(k.name)}<span class="bm">${esc(k.bm || '')}</span><div class="small muted" style="margin-top:6px">Weight ${pct((W.cfg && W.cfg.kras[ki] ? W.cfg.kras[ki].weight : k.weight))}</div><div class="small" style="margin-top:4px">Score <b id="kra${ki}">${fmt(c.kraScores[ki])}</b></div></td>` : ''}
-      <td>${esc(it.en)}<span class="bm">${esc(it.bm || '')}</span></td>
+      <td>${esc(it.en)}<span class="bm">${esc(it.bm || '')}</span>${N(prevT[idx]) !== null ? `<span class="chip" style="background:var(--lilac);color:#5a3f8c;margin-top:3px" title="${esc((prevA.data.targets || [])[idx] || '')}">Target set ${+W.year - 1}: ${N(prevT[idx])}${(prevA.data.targets || [])[idx] ? ' · ' + esc(prevA.data.targets[idx].slice(0, 60)) : ''}</span>` : ''}</td>
       ${[4, 3, 2, 1].map(r => `<td class="rb"><input type="radio" name="s${idx}" value="${r}" ${v === r ? 'checked' : ''} ${ro} aria-label="${r}"></td>`).join('')}</tr>`;
   }).join('')).join('');
   const bandsSorted = cfg.bands.slice().sort((x, y) => y.min - x.min);
@@ -512,7 +513,7 @@ VIEWS.appraisal = function (id) {
     <div class="sub">${esc(W.staff)} · ${esc(W.position)} · ${esc(deptName(doc.dept))} · ${esc(W.period)}</div></div><div class="row">${chip(W.status || 'Draft')}</div></div>
   <div id="staleNote" class="err hide">Someone else saved this appraisal while you had it open. <a href="#" id="reload">Reload it</a> before saving.</div>
   ${W.importNote ? `<div class="note">⚠ Imported from Excel: ${esc(W.importNote)}</div>` : ''}
-  ${!ed && (W.status === 'Approved') ? `<div class="info">This appraisal is approved and locked.${adm ? ' Use Reopen to change it.' : ''}</div>` : ''}
+  ${W.status === 'Approved' ? `<div class="info">Approved by HR and locked. Print it for signing.${adm ? ' Use Reopen to change it.' : ''}</div>` : W.status === 'Submitted' ? `<div class="info">${adm ? 'Submitted by HOD for your review: check the scores, then <b>Approve</b>, or <b>Return to HOD</b> with a note in HR remarks.' : 'Submitted to HR for review. It is locked until HR approves it or returns it to you.'}</div>` : (W.returnNote ? `<div class="note">Returned by HR: ${esc(W.returnNote)}</div>` : '')}
   <div class="card"><div class="grid g3">
     <label class="f"><span>Immediate superior</span><input class="in" data-b="superior" value="${esc(W.superior)}" ${ro}></label>
     <label class="f"><span>Assessment period</span><input class="in" data-b="period" value="${esc(W.period)}" ${ro}></label>
@@ -534,24 +535,23 @@ VIEWS.appraisal = function (id) {
     <label class="f"><span>Commencement date</span><input class="in" type="date" data-b="pipDate" value="${esc(W.pipDate)}" ${ro}></label>
     <label class="f"><span>Remarks</span><input class="in" data-b="pipRemarks" value="${esc(W.pipRemarks)}" ${ro}></label></div>
     <div class="small" id="cPipHint" style="color:var(--red)">${c.band && c.band.pip && W.pip !== 'Required' ? 'Rating is “' + esc(c.band.name) + '”: the template says the employee goes into a PIP.' : ''}</div></div>
-  <div class="card"><h3>${t('Signatures')}</h3><div class="grid g3">
-    ${[['emp', 'Employee'], ['assessor', 'Superior / Assessor'], ['hod', 'Head of Department']].map(([k, l]) => `<div><label class="f"><span>${l} – name</span><input class="in" data-b="sign.${k}Name" value="${esc(sg[k + 'Name'])}" ${ro}></label><label class="f"><span>${l} – date</span><input class="in" type="date" data-b="sign.${k}Date" value="${esc(sg[k + 'Date'])}" ${ro}></label></div>`).join('')}</div>
-    <h3 style="margin-top:8px">For Human Resource / Admin use</h3><div class="grid g3">
-    <label class="f"><span>Received on</span><input class="in" type="date" data-b="sign.hrDate" value="${esc(sg.hrDate)}" ${adm && ed ? '' : 'disabled'}></label>
-    <label class="f"><span>Received by</span><input class="in" data-b="sign.hrBy" value="${esc(sg.hrBy)}" ${adm && ed ? '' : 'disabled'}></label>
-    <label class="f"><span>Remarks</span><input class="in" data-b="sign.hrRemarks" value="${esc(sg.hrRemarks)}" ${adm && ed ? '' : 'disabled'}></label></div></div>
-  <div class="card"><h3>${t('Target setting for new financial year')} <small>· details on expectation per criterion</small></h3><div class="tbl-wrap"><table class="t"><tbody>
-  ${(() => { let n = 0; return cfg.kras.map(k => k.items.map((it, j) => { const idx = n++; return `<tr>${j === 0 ? `<td class="b" rowspan="${k.items.length}" style="width:140px;vertical-align:top">${esc(k.name)}</td>` : ''}<td style="width:38%">${esc(it.en)}</td><td><input class="in" data-b="targets.${idx}" value="${esc((W.targets || [])[idx])}" ${ro}></td></tr>`; }).join('')).join(''); })()}
-  </tbody></table></div></div>
+  <div class="info small">Signatures and dates (employee, superior / assessor, head of department, HR received) are done by hand on the printed form. Use <b>Print</b> when the appraisal is ready to sign.</div>
+  <div class="card"><h3>${t('Target setting for new financial year')} <small>· target score 1–4 per criterion, same scale as this year</small></h3>
+  <div class="tbl-wrap"><table class="t"><thead><tr><th>KRA</th><th>Criteria</th><th class="n">${esc(W.year)} score</th><th class="n">Target ${esc(+W.year + 1)}</th><th>How it will be measured / expectation</th></tr></thead><tbody>
+  ${(() => { let n = 0; return cfg.kras.map(k => k.items.map((it, j) => { const idx = n++; const cur = N(W.scores[idx]); const tg = N((W.targetScores || [])[idx]);
+    return `<tr>${j === 0 ? `<td class="b" rowspan="${k.items.length}" style="width:130px;vertical-align:top">${esc(k.name)}</td>` : ''}<td style="width:34%">${esc(it.en)}</td><td class="n">${cur ?? '–'}</td>
+    <td class="n"><select class="in" style="width:auto" data-b="targetScores.${idx}" data-n="1" ${ro}><option value="">—</option>${[4, 3, 2, 1].map(v => `<option value="${v}" ${tg === v ? 'selected' : ''}>${v}</option>`).join('')}</select> <span id="tgu${idx}" class="small">${tg !== null && cur !== null ? (tg > cur ? '<span style="color:var(--green)">▲' + (tg - cur) + '</span>' : tg < cur ? '<span style="color:var(--red)">▼' + (cur - tg) + '</span>' : '<span class="muted">=</span>') : ''}</span></td>
+    <td><input class="in" data-b="targets.${idx}" value="${esc((W.targets || [])[idx])}" ${ro} placeholder="e.g. zero SOP non-compliance; train 2 new operators; error rate below 1%"></td></tr>`; }).join('')).join(''); })()}
+  </tbody><tfoot><tr><td colspan="2">Weighted score (HOD scale, max 4.00)</td><td class="n" id="tgCur">${apprCalc(W).hod === null ? '–' : fmt(apprCalc(W).hod)}</td><td class="n" id="tgTot">${(() => { const c = apprCalc({...W, scores: W.targetScores || []}); return c.hod === null ? '–' : fmt(c.hod); })()}</td><td class="small muted">Target total is filled in once every criterion has a target.</td></tr></tfoot></table></div></div>
   ${W.source ? `<div class="small muted">Source: ${esc(W.source)}</div>` : ''}
   ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
   <div class="sticky-actions row">
     ${ed ? `<button class="btn p" id="aSave">${t('Save draft')}</button>` : ''}
-    ${ed && W.status !== 'Submitted' && !adm ? `<button class="btn" id="aSubmit">${t('Submit')} to HR</button>` : ''}
-    ${ed && adm && W.status !== 'Submitted' ? `<button class="btn" id="aSubmit">Mark ${t('Submit').toLowerCase()}ted</button>` : ''}
-    ${adm && W.status !== 'Approved' ? `<button class="btn" id="aApprove">${t('Approve')}</button>` : ''}
+    ${ed && W.status === 'Draft' ? `<button class="btn" id="aSubmit">${t('Submit')} to HR</button>` : ''}
+    ${adm && W.status === 'Submitted' ? `<button class="btn" id="aApprove">✔ ${t('Approve')}</button><button class="btn" id="aReturn">↩ Return to HOD</button>` : ''}
+    ${adm && W.status === 'Draft' ? `<button class="btn" id="aApprove">✔ ${t('Approve')}</button>` : ''}
     ${adm && W.status === 'Approved' ? `<button class="btn" id="aReopen">${t('Reopen')}</button>` : ''}
-    <button class="btn" id="aPrint">${t('Print')}</button><span class="sp"></span>
+    ${W.status === 'Approved' ? `<button class="btn" id="aPrint">⎙ ${t('Print')}</button>` : `<span class="small muted">Printing opens after HR approval</span>`}<span class="sp"></span>
     ${adm ? `<button class="btn d" id="aDel">${t('Delete')}</button>` : ''}</div>`;
   $('#main').innerHTML = h;
   bindInputs($('#main'), recalcAppraisal);
@@ -567,8 +567,7 @@ VIEWS.appraisal = function (id) {
   const rl = $('#reload'); if (rl) rl.onclick = e => { e.preventDefault(); DIRTY = false; W = null; render(); };
   const act = async (status, check) => {
     if (check) { const cc = apprCalc(W); if (cc.missing || cc.selfMissing) { toast(`Cannot ${status.toLowerCase()}: ${cc.missing ? cc.missing + ' criteria not scored' : ''}${cc.missing && cc.selfMissing ? ' and ' : ''}${cc.selfMissing ? 'self rating is blank' : ''}.`, true); return; } }
-    const data = clone(W); if (status) data.status = status;
-    if (status === 'Approved' && !(data.sign || {}).hrDate) { data.sign = data.sign || {}; data.sign.hrDate = todayISO(); data.sign.hrBy = data.sign.hrBy || (S.me.display_name || S.me.email); }
+    const data = clone(W); if (status) data.status = status; if (status === 'Submitted' || status === 'Approved') delete data.returnNote;
     try { const r = await save('appraisal', id, doc.dept, data, W._base); DIRTY = false; W = null; toast('Saved'); render(); }
     catch (e) { toast(errMsg(e), true); }
   };
@@ -577,11 +576,14 @@ VIEWS.appraisal = function (id) {
   b('aSubmit') && (b('aSubmit').onclick = () => act('Submitted', true));
   b('aApprove') && (b('aApprove').onclick = () => act('Approved', true));
   b('aReopen') && (b('aReopen').onclick = () => act('Submitted'));
-  b('aPrint').onclick = () => printAppraisal(W, doc);
+  b('aReturn') && (b('aReturn').onclick = () => { const why = prompt('Reason for returning to the HOD (shown on the form):', W.returnNote || ''); if (why === null) return; W.returnNote = why; act('Draft'); });
+  b('aPrint') && (b('aPrint').onclick = () => printAppraisal(W, doc));
   b('aDel') && (b('aDel').onclick = async () => { if (!confirm('Delete this appraisal permanently?')) return; try { await del('appraisal', id); DIRTY = false; W = null; go('#/appraisals'); } catch (e) { toast(errMsg(e), true); } });
 };
 function recalcAppraisal() {
   const c = apprCalc(W); const cfg = apprCfg();
+  const tg = apprCalc({...W, scores: W.targetScores || []}); const tt = $('#tgTot'); if (tt) tt.textContent = tg.hod === null ? '–' : fmt(tg.hod); const tc = $('#tgCur'); if (tc) tc.textContent = c.hod === null ? '–' : fmt(c.hod);
+  (W.targetScores || []).forEach((v, i) => { const el = $('#tgu' + i); const cur = N(W.scores[i]); v = N(v); if (el) el.innerHTML = v !== null && cur !== null ? (v > cur ? '<span style="color:var(--green)">▲' + (v - cur) + '</span>' : v < cur ? '<span style="color:var(--red)">▼' + (cur - v) + '</span>' : '<span class="muted">=</span>') : ''; });
   c.kraScores.forEach((v, i) => { const el = $('#kra' + i); if (el) el.textContent = fmt(v); });
   $('#cHod').textContent = c.hod === null ? '–' : fmt(c.hod);
   $('#cMiss').textContent = c.missing ? c.missing + ' criteria not scored' : 'all criteria scored';
@@ -630,10 +632,11 @@ function printAppraisal(a, doc) {
   <h4>Trainings Required / Development Measures</h4><table><tr><td style="height:30px">${esc(a.training).replace(/\n/g, '<br>')}</td></tr></table>
   <h4>Employee Comments / Feedback</h4><table><tr><td style="height:40px">${esc(a.comments).replace(/\n/g, '<br>')}</td></tr></table>
   <h4>Performance Improvement Plan (PIP)</h4><table><tr><td>${a.pip === 'Required' ? '☒' : '☐'} Required &nbsp; ${a.pip === 'Not Required' ? '☒' : '☐'} Not Required</td><td>Commencement date: ${dmy(a.pipDate)}</td><td>Remarks: ${esc(a.pipRemarks)}</td></tr></table>
-  <table class="sig"><tr><td>Employee Signature<br><br><br>Name: ${esc(sg.empName)}<br>Date: ${dmy(sg.empDate)}</td><td>Superior/Assessor Signature<br><br><br>Name: ${esc(sg.assessorName)}<br>Date: ${dmy(sg.assessorDate)}</td><td>Head of Department Signature<br><br><br>Name: ${esc(sg.hodName)}<br>Date: ${dmy(sg.hodDate)}</td></tr></table>
-  <table><tr><td><b>For Human Resource/Admin use</b> – Received on: ${dmy(sg.hrDate)} &nbsp; Received by: ${esc(sg.hrBy)} &nbsp; Remarks: ${esc(sg.hrRemarks)}</td></tr></table>
+  <table class="sig"><tr><td>Employee Signature<br><br><br>Name: ${esc(a.name)}<br>Date:</td><td>Superior/Assessor Signature<br><br><br>Name: ${esc(a.superior)}<br>Date:</td><td>Head of Department Signature<br><br><br>Name:<br>Date:</td></tr></table>
+  <table><tr><td><b>For Human Resource/Admin use</b> – Received on: ____________ &nbsp; Received by: ______________________ &nbsp; Remarks: ______________________</td></tr></table>
   <div style="page-break-before:always"></div>${letterhead('TARGET SETTING FOR NEW FINANCIAL YEAR', a.name)}
-  <table><tr><th>Key Result Area</th><th>Criteria</th><th>Details on Expectation</th></tr>${(() => { let n = 0; return cfg.kras.map(k => k.items.map((it, j) => { const idx = n++; return `<tr>${j === 0 ? `<td rowspan="${k.items.length}"><b>${esc(k.name)}</b></td>` : ''}<td>${esc(it.en)}<span class="bm">${esc(it.bm)}</span></td><td>${esc((a.targets || [])[idx])}</td></tr>`; }).join('')).join(''); })()}</table>
+  <table><tr><th>Key Result Area</th><th>Criteria</th><th class="c">${esc(a.year)} score</th><th class="c">Target ${esc(+a.year + 1)}</th><th>How it will be measured / expectation</th></tr>${(() => { let n = 0; return cfg.kras.map(k => k.items.map((it, j) => { const idx = n++; return `<tr>${j === 0 ? `<td rowspan="${k.items.length}"><b>${esc(k.name)}</b></td>` : ''}<td>${esc(it.en)}<span class="bm">${esc(it.bm)}</span></td><td class="c">${N(a.scores[idx]) ?? ''}</td><td class="c"><b>${N((a.targetScores || [])[idx]) ?? ''}</b></td><td>${esc((a.targets || [])[idx])}</td></tr>`; }).join('')).join(''); })()}
+  <tr><td colspan="2"><b>Weighted score (max 4.00)</b></td><td class="c">${c.hod === null ? '' : fmt(c.hod)}</td><td class="c"><b>${(() => { const t2 = apprCalc({...a, scores: a.targetScores || []}); return t2.hod === null ? '' : fmt(t2.hod); })()}</b></td><td></td></tr></table>
   <table class="sig"><tr><td>Employee Signature<br><br><br>Name:<br>Date:</td><td>Superior/Assessor Signature<br><br><br>Name:<br>Date:</td><td>Head of Department Signature<br><br><br>Name:<br>Date:</td></tr></table>`, 'Appraisal ' + a.name);
 }
 
@@ -892,8 +895,8 @@ VIEWS.capa = function (arg) {
   $('#cfF').onchange = e => { CF.form = e.target.value; render(); };
   $('#cfS').onchange = e => { CF.status = e.target.value; render(); };
   const n = $('#cNew'); if (n) n.onclick = newCaseDialog;
-  $('#cCsv').onclick = () => downloadCSV('show-cause.csv', [['Ref no', 'Form', 'Employee ID', 'Staff', 'Department', 'Position', 'Work station', 'Date of incident', 'Type of issue', 'Facts / attendance details', 'Consequences', 'Issued on', 'Response due', 'Employee response', 'Status', 'Decision', 'Suspension / free meal', 'Decision date', 'Approved by', 'Acknowledged on', 'HR personnel', 'HR date'],
-    ...list.map(c => [c.no, formLabel(c.formType), c.staffCode, c.staffName, deptName(c.dept), c.position, c.workStation, dmy(c.incidentDate), (c.types || []).join('; ') + (c.typeOther ? ' (' + c.typeOther + ')' : ''), c.formType === 'Attendance' ? (c.attDetails || []).filter(Boolean).join(' | ') : c.facts, c.consequences, dmy(c.issueDate), dmy(c.responseDue), c.refused ? 'Employee refused to complete' : c.response, c.status, c.decision, caseSuspension(c), dmy(c.decisionDate), c.approvedBy, (c.ack || {}).refused ? 'Refused to sign' : dmy((c.ack || {}).date), (c.hr || {}).name, dmy((c.hr || {}).date)])]);
+  $('#cCsv').onclick = () => downloadCSV('show-cause.csv', [['Ref no', 'Form', 'Employee ID', 'Staff', 'Department', 'Position', 'Work station', 'Date of incident', 'Type of issue', 'Facts / attendance details', 'Consequences', 'Issued on', 'Response due', 'Employee response', 'Status', 'Decision', 'Suspension / free meal', 'Decision date', 'Approved by', 'Employee acknowledgement', 'HR record', 'Original filed'],
+    ...list.map(c => [c.no, formLabel(c.formType), c.staffCode, c.staffName, deptName(c.dept), c.position, c.workStation, dmy(c.incidentDate), (c.types || []).join('; ') + (c.typeOther ? ' (' + c.typeOther + ')' : ''), c.formType === 'Attendance' ? (c.attDetails || []).filter(Boolean).join(' | ') : c.facts, c.consequences, dmy(c.issueDate), dmy(c.responseDue), c.refused ? 'Employee refused to complete' : c.response, c.status, c.decision, caseSuspension(c), dmy(c.decisionDate), c.approvedBy, (c.ack || {}).refused ? 'Refused to sign' : (c.ack || {}).signed ? 'Signed' : '', (c.hr || {}).signed ? 'Signed' : '', (c.filed || {}).original ? 'Yes' : ''])]);
 };
 function newCaseDialog() {
   const depts = deptList().filter(d => canEditDept(d.code)).map(d => d.code);
@@ -969,14 +972,16 @@ VIEWS.case = function (id) {
       <div><label><input type="checkbox" data-b="suspend.on" ${W.suspend && W.suspend.on ? 'checked' : ''} ${hrro}> Suspension without pay</label><div class="row" style="flex-wrap:nowrap;margin-top:4px"><input class="in num" type="number" min="1" data-b="suspend.days" data-n="1" value="${esc((W.suspend || {}).days)}" placeholder="days" ${hrro}><input class="in" type="date" data-b="suspend.from" value="${esc((W.suspend || {}).from)}" ${hrro}></div></div>
       <div><label><input type="checkbox" data-b="meal.on" ${W.meal && W.meal.on ? 'checked' : ''} ${hrro}> Free meal suspended <span class="muted small">(additional measure)</span></label><div class="row" style="flex-wrap:nowrap;margin-top:4px"><input class="in num" type="number" min="1" data-b="meal.days" data-n="1" value="${esc((W.meal || {}).days)}" placeholder="days" ${hrro}><input class="in" type="date" data-b="meal.from" value="${esc((W.meal || {}).from)}" ${hrro}></div></div></div>
     <label class="f" style="margin-top:10px"><span>Manager's / Assistant Manager's notes (comments / additional instructions)</span><textarea class="in" data-b="managerNotes" ${hrro}>${esc(W.managerNotes)}</textarea></label>
-    <div class="grid g3"><label class="f"><span>Decision date</span><input class="in" type="date" data-b="decisionDate" value="${esc(W.decisionDate)}" ${hrro}></label>
+    <div class="grid g2"><label class="f"><span>Decision date</span><input class="in" type="date" data-b="decisionDate" value="${esc(W.decisionDate)}" ${hrro}></label>
     <label class="f"><span>Approved by (supervisor / manager raising the case)</span><input class="in" data-b="approvedBy" value="${esc(W.approvedBy)}" ${hrro}></label>
-    <label class="f"><span>Approved on</span><input class="in" type="date" data-b="approvedDate" value="${esc(W.approvedDate)}" ${hrro}></label></div></div>
-  <div class="card"><h3>Signatures &amp; filing <small>· after the decision is communicated</small></h3><div class="grid g2">
-    <div><b class="small">Pengesahan Pekerja / Employee Acknowledgement</b><div class="grid g2" style="margin-top:6px"><label class="f"><span>Employee name</span><input class="in" data-b="ack.name" value="${esc((W.ack || {}).name)}" ${signro}></label><label class="f"><span>Date</span><input class="in" type="date" data-b="ack.date" value="${esc((W.ack || {}).date)}" ${signro}></label></div>
-      <div class="row"><label><input type="checkbox" data-b="ack.refused" ${(W.ack || {}).refused ? 'checked' : ''} ${signro}> Employee refused to sign</label><input class="in" style="max-width:240px" data-b="ack.witness" value="${esc((W.ack || {}).witness)}" placeholder="Witness name" ${signro}></div></div>
-    <div><b class="small">Rekod HR / HR Record</b><div class="grid g2" style="margin-top:6px"><label class="f"><span>HR personnel</span><input class="in" data-b="hr.name" value="${esc((W.hr || {}).name)}" ${adm && W.status === 'Decided' ? '' : 'disabled'}></label><label class="f"><span>Date</span><input class="in" type="date" data-b="hr.date" value="${esc((W.hr || {}).date)}" ${adm && W.status === 'Decided' ? '' : 'disabled'}></label></div>
-      <div class="row"><label><input type="checkbox" data-b="filed.original" ${(W.filed || {}).original ? 'checked' : ''} ${signro}> Original filed in personal file</label><label><input type="checkbox" data-b="filed.copy" ${(W.filed || {}).copy ? 'checked' : ''} ${signro}> Copy given to employee</label></div></div></div></div>
+    </div></div>
+  <div class="card"><h3>Signatures &amp; filing <small>· signatures and dates are done by hand on the printed form</small></h3>
+    <div class="grid g2"><div>
+      <label><input type="checkbox" data-b="ack.signed" ${(W.ack || {}).signed ? 'checked' : ''} ${signro}> Employee has signed the acknowledgement</label><br>
+      <div class="row" style="margin-top:6px"><label><input type="checkbox" data-b="ack.refused" ${(W.ack || {}).refused ? 'checked' : ''} ${signro}> Employee refused to sign</label><input class="in" style="max-width:240px" data-b="ack.witness" value="${esc((W.ack || {}).witness)}" placeholder="Witness name" ${signro}></div></div>
+    <div><label><input type="checkbox" data-b="hr.signed" ${(W.hr || {}).signed ? 'checked' : ''} ${adm && W.status === 'Decided' ? '' : 'disabled'}> HR has signed the HR record</label><br>
+      <label><input type="checkbox" data-b="filed.original" ${(W.filed || {}).original ? 'checked' : ''} ${signro}> Original filed in personal file</label><br>
+      <label><input type="checkbox" data-b="filed.copy" ${(W.filed || {}).copy ? 'checked' : ''} ${signro}> Copy given to employee</label></div></div></div>
   ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
   <div class="sticky-actions row">
     ${ed && W.status !== 'Filed' ? `<button class="btn p" id="kSave">${t('Save')}</button>` : ''}
@@ -998,7 +1003,7 @@ VIEWS.case = function (id) {
     if (to === 'Response received' && !c.response && !c.refused) return 'Type the employee\'s response, or tick "Employee refused to complete".';
     if (to === 'Response received' && c.refused && !c.witness) return 'A witness name is needed when the employee refused.';
     if (to === 'Decided') { if (!c.decision && !(c.suspend || {}).on) return 'Choose the company decision.'; if ((c.suspend || {}).on && (!c.suspend.days || !c.suspend.from)) return 'Suspension needs the number of days AND the effective date.'; if ((c.meal || {}).on && (!c.meal.days || !c.meal.from)) return 'Free meal suspension needs days and effective date.'; if (!c.decisionDate) return 'Fill in the decision date.'; if (!c.approvedBy) return 'Fill in Approved by.'; }
-    if (to === 'Filed') { const a = c.ack || {}; if (!a.date && !(a.refused && a.witness)) return 'Record the employee acknowledgement date, or "refused to sign" with a witness.'; if (!(c.hr || {}).name) return 'HR personnel must sign the HR record.'; }
+    if (to === 'Filed') { const a = c.ack || {}; if (!a.signed && !(a.refused && a.witness)) return 'Tick "Employee has signed", or "refused to sign" with a witness.'; if (!(c.hr || {}).signed) return 'HR must sign the HR record (tick "HR has signed").'; }
     return '';
   };
   const act = async to => {
@@ -1047,13 +1052,13 @@ function printCase(c, doc) {
     <tr><td colspan="2">${bx(sp.on)} Penggantungan kerja tanpa gaji selama / Suspension without pay for <u>&nbsp;${esc(sp.days || '____')}&nbsp;</u> hari/day(s), berkuatkuasa/effective <u>&nbsp;${sp.from ? dmy(sp.from) : '__________'}&nbsp;</u><br>
       ${bx(ml.on)} Kemudahan Makanan Percuma Digantungkan Selama / Free Meal Suspended for <u>&nbsp;${esc(ml.days || '____')}&nbsp;</u> hari/day(s), berkuatkuasa/effective <u>&nbsp;${ml.from ? dmy(ml.from) : '__________'}&nbsp;</u></td></tr>
     ${att ? `<tr><td colspan="2"><b>CATATAN PENGURUS / PENOLONG PENGURUS / MANAGER'S / ASSISTANT MANAGER'S NOTES</b><br>${esc(c.managerNotes).replace(/\n/g, '<br>') || '&nbsp;'}</td></tr>` : (c.managerNotes ? `<tr><td colspan="2"><b>Notes</b><br>${esc(c.managerNotes)}</td></tr>` : '')}
-    <tr><td>Tarikh Keputusan / Decision Date: ${dmy(c.decisionDate)}</td><td>Diluluskan oleh / Approved by: ${blank(c.approvedBy)} ${c.approvedDate ? '(' + dmy(c.approvedDate) + ')' : ''}<br><br>Signature:</td></tr></table>
+    <tr><td>Tarikh Keputusan / Decision Date: ${dmy(c.decisionDate)}</td><td>Diluluskan oleh / Approved by: ${blank(c.approvedBy)}<br><br>Signature:</td></tr></table>
   <table><tr><td class="sec" colspan="2">PENGESAHAN PEKERJA / EMPLOYEE ACKNOWLEDGEMENT</td></tr>
     <tr><td colspan="2" style="font-size:10.5px">Saya dengan ini mengesahkan bahawa saya telah membaca dan memahami keputusan serta tindakan tatatertib yang diambil terhadap saya.<br>I hereby confirm that I have read and understood the decision and disciplinary action taken against me.</td></tr>
-    <tr><td style="width:50%">Nama Pekerja / Employee Name: ${blank(ack.name)}<br>Tarikh / Date: ${dmy(ack.date)}</td><td>Signature:${ack.refused ? ' <b>Employee refused to sign</b> · Witness: ' + esc(ack.witness) : ''}<br><br></td></tr></table>
+    <tr><td style="width:50%">Nama Pekerja / Employee Name: ${blank(c.staffName)}<br><br>Tarikh / Date:</td><td>Signature:${ack.refused ? ' <b>Employee refused to sign</b> · Witness: ' + esc(ack.witness) : ''}<br><br></td></tr></table>
   <table><tr><td class="sec" colspan="2">REKOD HR / HR RECORD</td></tr>
     <tr><td colspan="2" style="font-size:10.5px">Saya mengesahkan bahawa tindakan tatatertib ini telah disemak, disiasat, dan tindakan yang diambil adalah selaras dengan dasar serta garis panduan syarikat.<br>I confirm that this disciplinary action has been reviewed, investigated, and the action taken is in accordance with the company's policies and guidelines.</td></tr>
-    <tr><td style="width:50%">HR Personnel: ${blank(hr.name)}<br>Tarikh / Date: ${dmy(hr.date)}</td><td>Signature:<br><br></td></tr></table>
+    <tr><td style="width:50%">HR Personnel:<br><br>Tarikh / Date:</td><td>Signature:<br><br></td></tr></table>
   <div style="font-size:9.5px;color:#666">Original to HR (personal file) · one copy to employee · contains personal data (PDPA) – do not email or share without HR approval.</div>`, (c.no || 'Show cause') + ' ' + c.staffName);
 }
 
@@ -1093,7 +1098,7 @@ VIEWS.warnings = function () {
 /* =================================================================== reports (monthly / yearly / batch print) */
 const REPORTS = [
   ['appr-summary', 'Appraisal – yearly summary', 'year'],
-  ['appr-forms', 'Appraisal – all individual forms (batch print)', 'year'],
+  ['appr-forms', 'Appraisal – approved individual forms, by department / whole year (batch print)', 'year'],
   ['sc-month', 'Scorecard – monthly summary (all departments)', 'month'],
   ['sc-forms', 'Scorecard – all full scorecards for a month (batch print)', 'month'],
   ['sc-year', 'Scorecard – yearly incentive report', 'year'],
@@ -1109,7 +1114,7 @@ function buildReport() {
   if (RP.type === 'appr-summary' || RP.type === 'appr-forms') {
     const list = Object.values(S.docs.appraisal).filter(d => +d.data.year === +RP.year && deptOK(d.dept) && (!RP.status || d.data.status === RP.status))
       .sort((a, b) => (a.dept + a.data.name).localeCompare(b.dept + b.data.name));
-    if (RP.type === 'appr-forms') return {title: `Appraisal forms ${RP.year}`, sub: `${deptLabel} · ${list.length} forms`, batch: () => list.forEach(d => printAppraisal(d.data, d)), count: list.length};
+    if (RP.type === 'appr-forms') { const ok = list.filter(d => d.data.status === 'Approved'); return {title: `Appraisal forms ${RP.year}`, sub: `${deptLabel} · ${ok.length} approved form(s)` + (list.length > ok.length ? ` · ${list.length - ok.length} not yet approved (not printed)` : ''), batch: () => ok.forEach(d => printAppraisal(d.data, d)), count: ok.length}; }
     const rows = list.map(d => ({d, c: apprCalc(d.data)}));
     const byDept = {}; rows.forEach(r => { (byDept[r.d.dept] = byDept[r.d.dept] || []).push(r); });
     const bandCount = b => rows.filter(r => r.c.band && r.c.band.name === b.name).length;
@@ -1193,7 +1198,7 @@ VIEWS.reports = function () {
   if (!RP.from) { RP.from = thisYear + '-01'; RP.to = todayISO().slice(0, 7); }
   const kind = (REPORTS.find(r => r[0] === RP.type) || REPORTS[0])[2];
   const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
-  const statusOpts = RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', ...CASE_STATUS, 'Overdue'] : null;
+  const statusOpts = RP.type === 'appr-forms' ? null : RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', ...CASE_STATUS, 'Overdue'] : null;
   const r = buildReport();
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Reports')}</h2><div class="sub">Print or export monthly and yearly reports, or print a whole batch of individual forms at once</div></div></div>
   <div class="card"><div class="grid g4" style="align-items:end">
@@ -1206,7 +1211,7 @@ VIEWS.reports = function () {
   </div>
   ${kind === 'period' ? `<div class="row small" style="margin:-4px 0 10px"><span class="muted">Quick pick:</span>${[['This month', todayISO().slice(0, 7), todayISO().slice(0, 7)], ['This year', thisYear + '-01', thisYear + '-12'], ['Last year', (thisYear - 1) + '-01', (thisYear - 1) + '-12'], ['FY ' + thisYear + ' (Jul–Jun)', (thisYear - 1) + '-07', thisYear + '-06']].map(([l, f, to]) => `<button class="btn sm" data-qp="${f}|${to}">${l}</button>`).join('')}</div>` : ''}
   <div class="row"><button class="btn p" id="rPrint">⎙ ${t('Print')}${r.batch ? ` (${r.count})` : ''}</button>${r.csv ? `<button class="btn" id="rCsv">${t('Export CSV')}</button>` : ''}<span class="small muted">${r.batch ? 'Each form prints on its own page.' : 'Tip: in the print window choose “Save as PDF” to keep a copy.'}</span></div></div>
-  <div class="card"><h3>Preview <small>· ${esc(r.title)} · ${esc(r.sub)}</small></h3>${r.batch ? `<div class="muted">${r.count} form(s) will print, one per page.</div>` : `<div class="tbl-wrap" style="padding:10px;max-height:65vh"><div class="rp-prev">${r.html}</div></div>`}</div>`;
+  <div class="card"><h3>Preview <small>· ${esc(r.title)} · ${esc(r.sub)}</small></h3>${r.batch ? `<div class="muted">${esc(r.sub)}. ${r.count} form(s) will print, each starting on a new page.</div>` : `<div class="tbl-wrap" style="padding:10px;max-height:65vh"><div class="rp-prev">${r.html}</div></div>`}</div>`;
   const set = (id, k) => { const el = $('#' + id); if (el) el.onchange = e => { RP[k] = e.target.value; if (k === 'type') RP.status = ''; render(); }; };
   set('rType', 'type'); set('rYear', 'year'); set('rMonth', 'month'); set('rFrom', 'from'); set('rTo', 'to'); set('rDept', 'dept'); set('rStatus', 'status');
   document.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => { [RP.from, RP.to] = b.dataset.qp.split('|'); render(); });

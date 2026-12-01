@@ -205,6 +205,9 @@ begin
     if v_data->>'status' = 'Approved' then
       raise exception 'Hanya Admin/HR boleh meluluskan / Only Admin (HR) can approve';
     end if;
+    if p_coll = 'appraisal' and found and v_old.data->>'status' = 'Submitted' then
+      raise exception 'Penilaian ini sedang disemak oleh HR / This appraisal is with HR for review. Ask HR to return it to you';
+    end if;
   end if;
 
   if found and p_base is not null and date_trunc('milliseconds', v_old.updated_at) <> date_trunc('milliseconds', p_base) then
