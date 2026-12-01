@@ -1170,22 +1170,74 @@ VIEWS.users = async function () {
   try { [users, access] = await Promise.all([rpc('admin_list', {p_what: 'users'}), rpc('admin_list', {p_what: 'access', p_limit: 100})]); } catch (e) { $('#main').innerHTML = `<div class="err">${esc(errMsg(e))}</div>`; return; }
   const codes = deptList().map(d => d.code);
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Users')}</h2><div class="sub">Who can sign in and what they can do</div></div></div>
-  <div class="info"><b>To add a person:</b> Supabase dashboard → <b>Authentication</b> → <b>Users</b> → <b>Add user</b> → <b>Create new user</b> → type email + password, tick <b>Auto Confirm User</b> → <b>Create user</b>. They then appear below as <i>Pending</i>; set the role and department(s) here and click Save.<br>
+  <div class="row" style="margin:-4px 0 12px"><button class="btn p" id="uAdd">+ Add user</button><span class="small muted">Creates the sign-in account straight away. Give the person their email/username and password.</span></div>
+  <div class="info">
   <b>Who signs in:</b> only HR and HODs. Staff do not sign in; the HOD enters their self-rating and comments from the paper form.<br><b>Roles:</b> Admin = HR, sees and approves everything, changes settings · HOD = scores appraisals/scorecards/CAPA for the ticked departments, cannot approve · Viewer = read only for the ticked departments (e.g. a director) · Pending = no access.</div>
   <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Departments</th><th>Active</th><th></th></tr></thead><tbody>
   ${users.map((u, i) => `<tr data-u="${i}"><td>${esc(u.email)}</td><td><input class="in" name="name" value="${esc(u.display_name)}"></td>
     <td><select class="in" name="role">${['Admin', 'HOD', 'Viewer', 'Pending'].map(r => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
     <td>${codes.map(c => `<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" name="d" value="${esc(c)}" ${(u.depts || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</td>
-    <td><input type="checkbox" name="active" ${u.active ? 'checked' : ''}></td><td><button class="btn sm p" data-save="${i}">${t('Save')}</button></td></tr>`).join('')}
+    <td><input type="checkbox" name="active" ${u.active ? 'checked' : ''}></td><td style="white-space:nowrap"><button class="btn sm p" data-save="${i}">${t('Save')}</button> <button class="btn sm" data-pw="${i}">Reset password</button></td></tr>`).join('')}
   </tbody></table></div></div>
   <div class="card"><h3>Recent sign-ins <small>· last 100</small></h3><div class="tbl-wrap" style="max-height:340px"><table class="t"><thead><tr><th>When</th><th>Email</th><th>Event</th><th>Device</th></tr></thead><tbody>
   ${access.map(a => `<tr><td>${dmyt(a.at)}</td><td>${esc(a.email)}</td><td>${esc(a.event)}</td><td class="small muted">${esc((a.device || '').slice(0, 90))}</td></tr>`).join('')}</tbody></table></div></div>`;
+  $('#uAdd').onclick = () => userForm(codes);
+  document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => resetPw(users[+b.dataset.pw]));
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.save; const tr = document.querySelector(`[data-u="${i}"]`); const u = users[i];
     const p = {p_uid: u.uid, p_role: tr.querySelector('[name=role]').value, p_depts: [...tr.querySelectorAll('[name=d]:checked')].map(x => x.value), p_name: tr.querySelector('[name=name]').value.trim(), p_active: tr.querySelector('[name=active]').checked};
     try { await rpc('set_user', p); toast('Saved ' + u.email); if (u.uid === S.me.uid) { await sync(true); nav(); } } catch (e) { toast(errMsg(e), true); }
   });
 };
+
+async function adminUsers(body) {
+  const {data, error} = await sb.functions.invoke('admin-users', {body});
+  if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) {} throw new Error(m); }
+  if (data && data.error) throw new Error(data.error);
+  return data;
+}
+const genPw = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; let p = ''; const a = new Uint32Array(10); crypto.getRandomValues(a); a.forEach(x => p += c[x % c.length]); return p.slice(0, 4) + '-' + p.slice(4, 10); };
+function userForm(codes) {
+  modal(`<h3>Add user</h3><p class="small muted">Staff do not sign in. Add HR, HODs and any reviewer (Viewer) only.</p>
+    <div class="grid g2"><label class="f"><span>Email or username</span><input class="in" id="nuEmail" placeholder="fairuz  →  fairuz@gfbfood.com"></label>
+    <label class="f"><span>Display name</span><input class="in" id="nuName" placeholder="e.g. Fairuz"></label></div>
+    <label class="f"><span>Password (min. 8 characters)</span><div class="row" style="flex-wrap:nowrap"><input class="in" id="nuPw" value="${genPw()}"><button class="btn sm" id="nuGen" type="button">New</button></div></label>
+    <div class="grid g2"><label class="f"><span>Role</span><select class="in" id="nuRole">${['HOD', 'Viewer', 'Admin'].map(r => `<option>${r}</option>`).join('')}</select></label>
+    <label class="f"><span>Departments</span><div>${codes.map(c => `<label style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="nuD" value="${esc(c)}"> ${esc(c)}</label>`).join('')}</div></label></div>
+    <div class="small muted">Leave SUP unticked for HODs (it holds the supervisors' own appraisals).</div>
+    <div id="nuErr" class="err hide" style="margin-top:10px"></div><div id="nuOk" class="info hide" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="nuC">${t('Close')}</button><button class="btn p" id="nuGo">Create account</button></div>`, box => {
+    const q = s => box.querySelector(s);
+    q('#nuGen').onclick = () => q('#nuPw').value = genPw();
+    q('#nuC').onclick = () => { closeModal(); render(); };
+    q('#nuEmail').oninput = () => { if (!q('#nuName').dataset.touched) q('#nuName').value = (q('#nuEmail').value.split('@')[0] || '').replace(/^./, c => c.toUpperCase()); };
+    q('#nuName').oninput = () => q('#nuName').dataset.touched = '1';
+    q('#nuGo').onclick = async () => {
+      const err = q('#nuErr'); err.classList.add('hide');
+      const body = {action: 'create', email: q('#nuEmail').value.trim(), display_name: q('#nuName').value.trim(), password: q('#nuPw').value.trim(), role: q('#nuRole').value, depts: [...box.querySelectorAll('.nuD:checked')].map(x => x.value)};
+      if (!body.email) { err.textContent = 'Type an email or username.'; err.classList.remove('hide'); return; }
+      if (body.role === 'HOD' && !body.depts.length) { err.textContent = 'Tick at least one department for a HOD.'; err.classList.remove('hide'); return; }
+      q('#nuGo').disabled = true;
+      try { const r = await adminUsers(body);
+        q('#nuOk').innerHTML = `Account created ✔<br>Sign-in: <b>${esc(r.email)}</b> (or just <b>${esc(r.email.split('@')[0])}</b> if @gfbfood.com)<br>Password: <b>${esc(body.password)}</b><br><span class="small">Copy these now and pass them to the person privately.</span>`;
+        q('#nuOk').classList.remove('hide'); q('#nuGo').classList.add('hide'); toast('User created');
+      } catch (e) { err.textContent = e.message; err.classList.remove('hide'); q('#nuGo').disabled = false; }
+    };
+  });
+}
+function resetPw(u) {
+  modal(`<h3>Reset password</h3><p>${esc(u.display_name || '')} · ${esc(u.email)}</p>
+    <label class="f"><span>New password (min. 8 characters)</span><div class="row" style="flex-wrap:nowrap"><input class="in" id="rpPw" value="${genPw()}"><button class="btn sm" id="rpGen" type="button">New</button></div></label>
+    <div id="rpErr" class="err hide"></div><div id="rpOk" class="info hide"></div>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="rpC">${t('Close')}</button><button class="btn p" id="rpGo">Set password</button></div>`, box => {
+    const q = s => box.querySelector(s);
+    q('#rpGen').onclick = () => q('#rpPw').value = genPw();
+    q('#rpC').onclick = closeModal;
+    q('#rpGo').onclick = async () => { q('#rpGo').disabled = true;
+      try { await adminUsers({action: 'reset_password', uid: u.uid, password: q('#rpPw').value.trim()}); q('#rpOk').innerHTML = `Password changed ✔ New password: <b>${esc(q('#rpPw').value.trim())}</b>`; q('#rpOk').classList.remove('hide'); q('#rpGo').classList.add('hide'); }
+      catch (e) { q('#rpErr').textContent = e.message; q('#rpErr').classList.remove('hide'); q('#rpGo').disabled = false; } };
+  });
+}
 
 /* =================================================================== audit (Admin) */
 VIEWS.audit = async function () {
