@@ -29,13 +29,14 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select depts from app_users where uid = auth.uid() and active), '{}')
 $$;
 
--- new sign-in account -> app_users row; the very first account becomes Admin
+-- new sign-in account -> app_users row. Only tammyng@gfbfood.com becomes Admin automatically; everyone else starts as Pending
 create or replace function public.on_auth_user_created() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   insert into app_users(uid, email, display_name, role)
-  values (new.id, new.email, split_part(coalesce(new.email,''),'@',1),
-          case when exists (select 1 from app_users where role = 'Admin') then 'Pending' else 'Admin' end)
+  values (new.id, new.email,
+          case when lower(new.email) = 'tammyng@gfbfood.com' then 'Tammy Ng' else split_part(coalesce(new.email,''),'@',1) end,
+          case when lower(new.email) = 'tammyng@gfbfood.com' then 'Admin' else 'Pending' end)
   on conflict (uid) do nothing;
   return new;
 end $$;
