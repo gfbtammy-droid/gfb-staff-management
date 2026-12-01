@@ -188,7 +188,7 @@ function downloadCSV(name, rows) {
 /* =================================================================== language */
 const BM = {
   appName:'Prestasi Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
-  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit',
+  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran',
   'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
   'Export CSV':'Eksport CSV', Search:'Cari', All:'Semua', Department:'Jabatan', Year:'Tahun', Month:'Bulan', Status:'Status', Name:'Nama', Position:'Jawatan',
   'HOD score':'Skor HOD', 'Self rating':'Penilaian kendiri', 'Final score':'Skor akhir', Rating:'Penarafan', Incentive:'Insentif', Total:'Jumlah',
@@ -274,6 +274,19 @@ function apprCalc(a) {  // use the record's own weight/band snapshot, current wo
 const bandIdx = (cfgBands, band) => band ? cfgBands.slice().sort((x, y) => y.min - x.min).findIndex(b => b.name === band.name) : -1;
 const chip = (v, cls) => `<span class="chip c-${esc(String(cls || v).replace(/ /g, '.'))}">${esc(v)}</span>`;
 const capaOverdue = c => c.status !== 'Closed' && c.due && c.due < todayISO();
+const WARN_LEVELS = ['Verbal Warning 1', 'Verbal Warning 2', 'Written Warning 1', 'Written Warning 2', 'Written Warning 3'];
+const DECISIONS = ['', 'No disciplinary action', 'Counselling / coaching', ...WARN_LEVELS];
+const isWarning = d => WARN_LEVELS.includes(d);
+const warnChip = d => `<span class="chip" style="${d.startsWith('Written') ? 'background:var(--redbg);color:var(--red)' : 'background:var(--amberbg);color:var(--amber)'}">${esc(d)}</span>`;
+function warningsOf(code, exceptId) {  // a staff's warnings from CAPA, oldest first
+  return Object.entries(S.docs.capa).filter(([id, d]) => id !== exceptId && d.data.staffCode === code && isWarning(d.data.decision))
+    .map(([id, d]) => ({id, ...d.data, dept: d.dept})).sort((a, b) => (a.warnDate || a.date || '').localeCompare(b.warnDate || b.date || ''));
+}
+function nextWarning(code, exceptId) {
+  const w = warningsOf(code, exceptId); if (!w.length) return WARN_LEVELS[0];
+  const hi = Math.max(...w.map(x => WARN_LEVELS.indexOf(x.decision)));
+  return hi >= WARN_LEVELS.length - 1 ? 'Already at Written Warning 3 – refer to HR for next step' : WARN_LEVELS[hi + 1];
+}
 
 /* =================================================================== router */
 const VIEWS = {};
@@ -286,7 +299,7 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('beforeunload', e => { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
 
 function nav() {
-  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'CAPA', '⚑'], ['staff', 'Staff', '☺']];
+  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'CAPA', '⚑'], ['warnings', 'Warnings', '⚠'], ['staff', 'Staff', '☺']];
   if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
   const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards'}[cur] || cur;
   $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
@@ -345,11 +358,10 @@ VIEWS.dashboard = function () {
     <div class="bar">${bands.map((b, i) => `<span style="width:${scored ? bandCount[i] / scored * 100 : 0}%;background:${colors[i]}"></span>`).join('')}</div>
     <div class="legend" style="margin-top:8px">${bands.map((b, i) => `<span><i style="background:${colors[i]}"></i>${esc(LANG === 'bm' ? b.bm : b.name)}: <b>${bandCount[i]}</b></span>`).join('')}</div></div>`;
   // attention list
-  const att = [];
-  apprs.filter(d => d.data.importNote).forEach(d => att.push(`<a href="#/appraisal/${esc(d.id)}">${esc(d.data.name)}</a> – ${esc(d.data.importNote)}`));
-  Object.values(S.docs.scorecard).filter(d => d.data.importNote).forEach(d => att.push(`<a href="#/scorecard/${esc(d.id)}">${esc(deptName(d.dept))} ${monthName(d.data.month)}</a> – ${esc(d.data.importNote)}`));
-  capas.filter(capaOverdue).forEach(c => att.push(`<a href="#/capa/${esc(Object.keys(S.docs.capa).find(k => S.docs.capa[k].data === c))}">${esc(c.no)}</a> overdue since ${dmy(c.due)}`));
-  h += `<div class="card"><h3>Needs attention <small>· ${att.length}</small></h3>${att.length ? `<div style="max-height:320px;overflow:auto"><ul style="margin:0;padding-left:18px">${att.map(x => `<li style="margin-bottom:6px">${x}</li>`).join('')}</ul></div>` : '<div class="muted">Nothing outstanding.</div>'}</div></div>`;
+  const att = Object.entries(S.docs.capa).filter(([, d]) => d.data.status !== 'Closed')
+    .sort(([, a], [, b]) => (capaOverdue(b.data) - capaOverdue(a.data)) || (a.data.due || '9').localeCompare(b.data.due || '9'))
+    .map(([id, d]) => { const c = d.data; return `<a href="#/capa/${esc(id)}">${esc(c.no)}</a> · ${esc(deptName(d.dept))}${c.staffName ? ' · ' + esc(c.staffName) : ''} – ${esc((c.desc || '').slice(0, 70))} ${capaOverdue(c) ? chip('Overdue') : c.due ? '<span class="muted small">due ' + dmy(c.due) + '</span>' : ''}${isWarning(c.decision) ? ' ' + warnChip(c.decision) : ''}`; });
+  h += `<div class="card"><h3>CAPA needing attention <small>· ${att.length} open</small></h3>${att.length ? `<div style="max-height:320px;overflow:auto"><ul style="margin:0;padding-left:18px">${att.map(x => `<li style="margin-bottom:6px">${x}</li>`).join('')}</ul></div>` : '<div class="muted">No open CAPA.</div>'}</div></div>`;
   $('#main').innerHTML = h;
   bindGo();
 };
@@ -819,15 +831,15 @@ VIEWS.capa = function (arg) {
     <div class="row">${role() !== 'Viewer' ? `<button class="btn p" id="cNew">+ ${t('New CAPA')}</button>` : ''}<button class="btn" id="cCsv">${t('Export CSV')}</button></div></div>
     <div class="card"><div class="row" style="margin-bottom:12px"><select class="in" style="width:auto" id="cfD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d.code)}" ${CF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
     <select class="in" style="width:auto" id="cfS">${[['open', 'Open + in progress'], ['closed', 'Closed'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${CF.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${list.length} records</span></div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>No</th><th>Date</th><th>${t('Department')}</th><th>Source</th><th>Non-conformance</th><th>Severity</th><th>Owner</th><th>Due</th><th>${t('Status')}</th></tr></thead><tbody>
-    ${list.map(c => `<tr class="click" data-capaid="${esc(c.id)}"><td>${esc(c.no)}</td><td>${dmy(c.date)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.source)}</td><td>${esc((c.desc || '').slice(0, 80))}</td><td>${esc(c.severity)}</td><td>${esc(c.owner)}</td><td>${dmy(c.due)}</td><td>${capaOverdue(c) ? chip('Overdue') : chip(c.status || 'Open')}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No CAPA records.</td></tr>'}
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>No</th><th>Date</th><th>${t('Department')}</th><th>Staff</th><th>Source</th><th>Non-conformance</th><th>Decision</th><th>Owner</th><th>Due</th><th>${t('Status')}</th></tr></thead><tbody>
+    ${list.map(c => `<tr class="click" data-capaid="${esc(c.id)}"><td>${esc(c.no)}</td><td>${dmy(c.date)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(c.source)}</td><td>${esc((c.desc || '').slice(0, 80))}</td><td>${isWarning(c.decision) ? warnChip(c.decision) : esc(c.decision)}</td><td>${esc(c.owner)}</td><td>${dmy(c.due)}</td><td>${capaOverdue(c) ? chip('Overdue') : chip(c.status || 'Open')}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No CAPA records.</td></tr>'}
     </tbody></table></div></div>`;
   $('#cfD').onchange = e => { CF.dept = e.target.value; render(); };
   $('#cfS').onchange = e => { CF.status = e.target.value; render(); };
   document.querySelectorAll('[data-capaid]').forEach(r => r.onclick = () => openCapaForm(r.dataset.capaid));
   const n = $('#cNew'); if (n) n.onclick = () => openCapaForm(null, {});
-  $('#cCsv').onclick = () => downloadCSV('capa-log.csv', [['No', 'Date', 'Month', 'Department', 'Source (gate / KPI)', 'Batch / Lot', 'Non-conformance description', 'Severity', 'Immediate containment', 'Root cause', 'Corrective action', 'Preventive action', 'Owner', 'Due date', 'Verification', 'Status', 'Closed on'],
-    ...list.map(c => [c.no, dmy(c.date), c.month, deptName(c.dept), c.source, c.batch, c.desc, c.severity, c.containment, c.rootCause, c.corrective, c.preventive, c.owner, dmy(c.due), c.verification, c.status, dmy(c.closedDate)])]);
+  $('#cCsv').onclick = () => downloadCSV('capa-log.csv', [['No', 'Date', 'Month', 'Department', 'Source (gate / KPI)', 'Batch / Lot', 'Non-conformance description', 'Severity', 'Immediate containment', 'Root cause', 'Corrective action', 'Preventive action', 'Owner', 'Due date', 'Verification', 'Status', 'Closed on', 'Employee ID', 'Staff', 'Decision', 'Warning date', 'Issued by', 'Letter ref', 'Staff acknowledged on'],
+    ...list.map(c => [c.no, dmy(c.date), c.month, deptName(c.dept), c.source, c.batch, c.desc, c.severity, c.containment, c.rootCause, c.corrective, c.preventive, c.owner, dmy(c.due), c.verification, c.status, dmy(c.closedDate), c.staffCode, c.staffName, c.decision, dmy(c.warnDate), c.issuedBy, c.letterRef, dmy(c.ackDate)])]);
 };
 function openCapaForm(id, preset) {
   const doc = id ? S.docs.capa[id] : null;
@@ -843,15 +855,28 @@ function openCapaForm(id, preset) {
     <div class="grid g2">${F('corrective', 'Corrective action', 'ta')}${F('preventive', 'Preventive action', 'ta')}</div>
     <div class="grid g3">${F('owner', 'Owner')}${F('due', 'Due date', 'date')}${F('status', t('Status'), 'sel', ['Open', 'In progress', 'Closed'])}</div>
     <div class="grid g2">${F('verification', 'Verification (who checked, how)')}${F('closedDate', 'Closed on', 'date')}</div>
+    <div class="card" style="background:#faf7ff;margin:6px 0 10px"><h3>Staff involved &amp; decision <small>· a warning decision is recorded in the Warnings register</small></h3>
+    <div class="grid g2"><label class="f"><span>Staff involved (if any)</span><select class="in" name="staffCode" ${ro}><option value="">— none / team issue —</option>${staffList().filter(s => s.active !== false || s.code === c.staffCode).map(s => `<option value="${esc(s.code)}" ${c.staffCode === s.code ? 'selected' : ''}>${esc(s.code)} – ${esc(s.name)} (${esc(s.dept)})</option>`).join('')}</select></label>
+    <label class="f"><span>Decision</span><select class="in" name="decision" ${ro}>${DECISIONS.map(o => `<option value="${esc(o)}" ${c.decision === o ? 'selected' : ''}>${esc(o || '— not decided —')}</option>`).join('')}</select></label></div>
+    <div id="warnHint" class="small" style="margin:-4px 0 8px"></div>
+    <div id="warnBox" class="grid g4">${F('warnDate', 'Warning date', 'date')}${F('issuedBy', 'Issued by')}${F('letterRef', 'Letter ref no')}${F('ackDate', 'Staff acknowledged on', 'date')}</div></div>
     ${c.link ? `<div class="small muted">Linked scorecard: <a href="#/scorecard/${esc(c.link)}">${esc(c.link)}</a></div>` : ''}
     <div id="capaErr" class="err hide"></div>
     <div class="row" style="margin-top:12px">${doc && isAdmin() ? `<button class="btn d" id="cxDel">${t('Delete')}</button>` : ''}<button class="btn" id="cxPrint">${t('Print')}</button><span class="sp"></span><button class="btn" id="cxC">${t('Close')}</button>${ed ? `<button class="btn p" id="cxS">${t('Save')}</button>` : ''}</div>`, box => {
     box.querySelector('#cxC').onclick = () => { closeModal(); if (parseHash().v === 'capa' && parseHash().arg) go('#/capa'); };
-    const read = () => { const o = {...c}; box.querySelectorAll('[name]').forEach(el => { if (el.name !== 'dept') o[el.name] = el.value; }); return o; };
-    box.querySelector('#cxPrint').onclick = () => { const o = read(); outputDoc(letterhead('CORRECTIVE & PREVENTIVE ACTION (CAPA)', o.no || 'new') + `<table>${[['Date', dmy(o.date)], ['Month', o.month], ['Department', deptName(dept)], ['Source', o.source], ['Batch / Lot', o.batch], ['Severity', o.severity], ['Non-conformance', o.desc], ['Immediate containment', o.containment], ['Root cause', o.rootCause], ['Corrective action', o.corrective], ['Preventive action', o.preventive], ['Owner', o.owner], ['Due date', dmy(o.due)], ['Verification', o.verification], ['Status', o.status], ['Closed on', dmy(o.closedDate)]].map(([k, v]) => `<tr><th style="width:28%">${k}</th><td>${esc(v).replace(/\n/g, '<br>')}</td></tr>`).join('')}</table><table class="sig"><tr><td>Raised by<br><br><br>Name / Date:</td><td>Verified by (QA)<br><br><br>Name / Date:</td><td>Closed by<br><br><br>Name / Date:</td></tr></table>`, 'CAPA'); };
+    const read = () => { const o = {...c}; box.querySelectorAll('[name]').forEach(el => { if (el.name !== 'dept') o[el.name] = el.value; }); o.staffName = o.staffCode ? staffName(o.staffCode) : ''; return o; };
+    const syncWarn = () => {
+      const code = box.querySelector('[name=staffCode]').value, dec = box.querySelector('[name=decision]').value;
+      box.querySelector('#warnBox').style.display = isWarning(dec) ? '' : 'none';
+      const prev = code ? warningsOf(code, id) : [];
+      box.querySelector('#warnHint').innerHTML = !code ? '' : (prev.length ? `Previous warnings: ${prev.map(w => warnChip(w.decision) + ' <span class="muted">' + dmy(w.warnDate || w.date) + '</span>').join(' ')}. ` : 'No previous warnings. ') + `Next level by sequence: <b>${esc(nextWarning(code, id))}</b>`;
+    };
+    box.querySelector('[name=staffCode]').addEventListener('change', syncWarn); box.querySelector('[name=decision]').addEventListener('change', syncWarn); syncWarn();
+    box.querySelector('#cxPrint').onclick = () => { const o = read(); outputDoc(letterhead('CORRECTIVE & PREVENTIVE ACTION (CAPA)', o.no || 'new') + `<table>${[['Date', dmy(o.date)], ['Month', o.month], ['Department', deptName(dept)], ['Source', o.source], ['Batch / Lot', o.batch], ['Severity', o.severity], ['Non-conformance', o.desc], ['Immediate containment', o.containment], ['Root cause', o.rootCause], ['Corrective action', o.corrective], ['Preventive action', o.preventive], ['Owner', o.owner], ['Due date', dmy(o.due)], ['Verification', o.verification], ['Status', o.status], ['Closed on', dmy(o.closedDate)], ['Staff involved', o.staffName ? o.staffCode + ' – ' + o.staffName : ''], ['Decision', o.decision], ...(isWarning(o.decision) ? [['Warning date', dmy(o.warnDate)], ['Issued by', o.issuedBy], ['Letter ref', o.letterRef], ['Staff acknowledged on', dmy(o.ackDate)]] : [])].map(([k, v]) => `<tr><th style="width:28%">${k}</th><td>${esc(v).replace(/\n/g, '<br>')}</td></tr>`).join('')}</table><table class="sig"><tr><td>Raised by<br><br><br>Name / Date:</td><td>Verified by (QA)<br><br><br>Name / Date:</td><td>Closed by<br><br><br>Name / Date:</td></tr></table>`, 'CAPA'); };
     const sv = box.querySelector('#cxS'); if (sv) sv.onclick = async () => {
       const o = read(); const d2 = doc ? doc.dept : box.querySelector('[name=dept]').value; const err = box.querySelector('#capaErr');
-      const bad = !o.desc ? 'Describe the non-conformance.' : o.status === 'Closed' && (!o.rootCause || !o.corrective || !o.verification) ? 'Before closing: fill in root cause, corrective action and verification.' : '';
+      if (isWarning(o.decision) && !o.warnDate) o.warnDate = o.date || todayISO();
+      const bad = !o.desc ? 'Describe the non-conformance.' : isWarning(o.decision) && !o.staffCode ? 'A warning needs the staff involved.' : isWarning(o.decision) && !o.issuedBy ? 'Fill in who issued the warning.' : o.status === 'Closed' && (!o.rootCause || !o.corrective || !o.verification) ? 'Before closing: fill in root cause, corrective action and verification.' : '';
       if (bad) { err.textContent = bad; err.classList.remove('hide'); return; }
       if (o.status === 'Closed' && !o.closedDate) o.closedDate = todayISO();
       try { const r = await save('capa', id || newId('C'), d2, o, doc ? doc.updated_at : null); closeModal(); toast('Saved ' + r.data.no); if (parseHash().v === 'capa') go('#/capa'); render(); }
@@ -860,6 +885,39 @@ function openCapaForm(id, preset) {
     const dl = box.querySelector('#cxDel'); if (dl) dl.onclick = async () => { if (!confirm('Delete ' + c.no + '?')) return; try { await del('capa', id); closeModal(); go('#/capa'); render(); } catch (e) { toast(errMsg(e), true); } };
   });
 }
+
+/* =================================================================== warnings (from CAPA) */
+let WF = {dept: '', q: '', year: ''};
+VIEWS.warnings = function () {
+  const all = Object.entries(S.docs.capa).filter(([, d]) => isWarning(d.data.decision)).map(([id, d]) => ({id, dept: d.dept, ...d.data}));
+  const years = [...new Set(all.map(w => (w.warnDate || w.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  const list = all.filter(w => (!WF.dept || w.dept === WF.dept) && (!WF.year || (w.warnDate || w.date || '').startsWith(WF.year)) && (!WF.q || ((w.staffName || '') + ' ' + (w.staffCode || '')).toLowerCase().includes(WF.q.toLowerCase())))
+    .sort((a, b) => (b.warnDate || b.date || '').localeCompare(a.warnDate || a.date || ''));
+  const by = {}; list.forEach(w => { (by[w.staffCode] = by[w.staffCode] || []).push(w); });
+  const sum = Object.entries(by).map(([code, ws]) => { ws = ws.slice().sort((a, b) => (a.warnDate || a.date || '').localeCompare(b.warnDate || b.date || '')); const last = ws[ws.length - 1];
+    return {code, name: last.staffName || staffName(code), dept: last.dept, verbal: ws.filter(w => w.decision.startsWith('Verbal')).length, written: ws.filter(w => w.decision.startsWith('Written')).length, last, highest: WARN_LEVELS[Math.max(...ws.map(w => WARN_LEVELS.indexOf(w.decision)))]}; })
+    .sort((a, b) => WARN_LEVELS.indexOf(b.highest) - WARN_LEVELS.indexOf(a.highest) || a.name.localeCompare(b.name));
+  const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Warnings')}</h2><div class="sub">Staff warning record · filled automatically from CAPA when the decision is a verbal or written warning</div></div>
+    <div class="row"><button class="btn" id="wPrint">${t('Print')}</button><button class="btn" id="wCsv">${t('Export CSV')}</button></div></div>
+    <div class="info">To record a warning: open the CAPA (or create one) → choose <b>Staff involved</b> → set <b>Decision</b> to the warning level → fill in issued by / letter ref → Save. Warnings stay separate from the annual appraisal score.</div>
+    <div class="card"><div class="row" style="margin-bottom:12px">
+      <select class="in" style="width:auto" id="wD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d.code)}" ${WF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
+      <select class="in" style="width:auto" id="wY"><option value="">All years</option>${years.map(y => `<option ${WF.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      <input class="in" style="max-width:220px" id="wQ" placeholder="${t('Search')} staff…" value="${esc(WF.q)}"><span class="sp"></span><span class="small muted">${list.length} warnings · ${sum.length} staff</span></div>
+    <h3>Summary by staff</h3><div class="tbl-wrap" style="margin-bottom:16px"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>${t('Department')}</th><th class="n">Verbal</th><th class="n">Written</th><th>Highest level</th><th>Latest</th><th>Next level by sequence</th></tr></thead><tbody>
+    ${sum.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(deptName(x.dept))}</td><td class="n">${x.verbal}</td><td class="n">${x.written}</td><td>${warnChip(x.highest)}</td><td>${dmy(x.last.warnDate || x.last.date)}</td><td>${esc(nextWarning(x.code))}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No warnings recorded.</td></tr>'}</tbody></table></div>
+    <h3>All warnings</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>ID</th><th>${t('Name')}</th><th>${t('Department')}</th><th>Level</th><th>Reason (CAPA)</th><th>CAPA no</th><th>Issued by</th><th>Letter ref</th><th>Acknowledged</th></tr></thead><tbody>
+    ${list.map(w => `<tr class="click" data-capaid="${esc(w.id)}"><td>${dmy(w.warnDate || w.date)}</td><td>${esc(w.staffCode)}</td><td>${esc(w.staffName)}</td><td>${esc(deptName(w.dept))}</td><td>${warnChip(w.decision)}</td><td>${esc((w.desc || '').slice(0, 70))}</td><td>${esc(w.no)}</td><td>${esc(w.issuedBy)}</td><td>${esc(w.letterRef)}</td><td>${w.ackDate ? dmy(w.ackDate) : '<span style="color:var(--amber)">pending</span>'}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No warnings recorded.</td></tr>'}</tbody></table></div></div>`;
+  $('#wD').onchange = e => { WF.dept = e.target.value; render(); };
+  $('#wY').onchange = e => { WF.year = e.target.value; render(); };
+  $('#wQ').oninput = e => { WF.q = e.target.value; clearTimeout(WF._t); WF._t = setTimeout(() => { render(); const q = $('#wQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
+  document.querySelectorAll('[data-capaid]').forEach(r => r.onclick = () => openCapaForm(r.dataset.capaid));
+  $('#wCsv').onclick = () => downloadCSV('staff-warnings.csv', [['Warning date', 'Employee ID', 'Staff', 'Department', 'Level', 'Reason', 'CAPA no', 'Root cause', 'Corrective action', 'Issued by', 'Letter ref', 'Staff acknowledged on'], ...list.map(w => [dmy(w.warnDate || w.date), w.staffCode, w.staffName, deptName(w.dept), w.decision, w.desc, w.no, w.rootCause, w.corrective, w.issuedBy, w.letterRef, dmy(w.ackDate)])]);
+  $('#wPrint').onclick = () => outputDoc(letterhead('STAFF WARNING RECORD', (WF.dept ? deptName(WF.dept) : 'All departments') + (WF.year ? ' · ' + WF.year : '') + ' · printed ' + dmy(todayISO())) +
+    `<table><tr><th>Date</th><th>ID</th><th>Staff</th><th>Department</th><th>Level</th><th>Reason</th><th>CAPA no</th><th>Issued by</th><th>Letter ref</th><th>Acknowledged</th></tr>${list.map(w => `<tr><td>${dmy(w.warnDate || w.date)}</td><td>${esc(w.staffCode)}</td><td>${esc(w.staffName)}</td><td>${esc(deptName(w.dept))}</td><td>${esc(w.decision)}</td><td>${esc(w.desc)}</td><td>${esc(w.no)}</td><td>${esc(w.issuedBy)}</td><td>${esc(w.letterRef)}</td><td>${dmy(w.ackDate)}</td></tr>`).join('')}</table>
+    <table class="sig"><tr><td>Prepared by (HR)<br><br><br>Name / Date:</td><td>Reviewed by<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, 'Staff warning record');
+};
 
 /* =================================================================== staff */
 let STF = {q: '', dept: '', inactive: false};
