@@ -211,10 +211,23 @@ begin
     raise exception 'CONFLICT: Rekod ini telah diubah oleh orang lain. Muat semula dan cuba lagi / Someone else changed this record. Reload and try again';
   end if;
 
-  -- server-side running number for CAPA
+  -- show cause (collection 'capa'): HR alone records the company decision
+  if v_role = 'HOD' and p_coll = 'capa' then
+    if coalesce(v_data->>'decision','') <> coalesce(case when found then v_old.data->>'decision' end,'')
+       or coalesce(v_data->'suspend','{}'::jsonb) <> coalesce(case when found then v_old.data->'suspend' end, v_data->'suspend', '{}'::jsonb) and coalesce((v_data->'suspend'->>'on')::boolean,false)
+       or coalesce(v_data->'meal','{}'::jsonb) <> coalesce(case when found then v_old.data->'meal' end, v_data->'meal', '{}'::jsonb) and coalesce((v_data->'meal'->>'on')::boolean,false)
+       or (v_data->>'status' in ('Decided','Filed') and coalesce(case when found then v_old.data->>'status' end,'') not in ('Decided','Filed')) then
+      raise exception 'Keputusan hanya oleh HR / Only HR can record the company decision';
+    end if;
+  end if;
+
+  -- server-side running number for show cause: GFB/HR/EMP/YY/NNN (restarts each year)
   if p_coll = 'capa' and coalesce(v_data->>'no','') = '' then
-    v_data := v_data || jsonb_build_object('no',
-      'CAPA-' || to_char(now() at time zone 'Asia/Kuala_Lumpur','YYMM') || '-' || lpad(nextval('capa_seq')::text, 4, '0'));
+    v_data := v_data || jsonb_build_object('no', (
+      select 'GFB/HR/EMP/' || yy || '/' || lpad((coalesce(max(substring(d.data->>'no' from '/([0-9]+)$')::int), 0) + 1)::text, 3, '0')
+      from (select to_char(now() at time zone 'Asia/Kuala_Lumpur','YY') as yy) y
+      left join docs d on d.coll = 'capa' and d.data->>'no' like 'GFB/HR/EMP/' || y.yy || '/%'
+      group by yy));
   end if;
   if p_coll = 'capa' and found then
     v_data := v_data || jsonb_build_object('no', v_old.data->>'no');  -- number never changes

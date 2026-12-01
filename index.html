@@ -189,7 +189,7 @@ function downloadCSV(name, rows) {
 /* =================================================================== language */
 const BM = {
   appName:'Prestasi Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
-  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', Reports:'Laporan',
+  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', 'Show Cause':'Tunjuk Sebab', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', Reports:'Laporan',
   'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
   'Export CSV':'Eksport CSV', Search:'Cari', All:'Semua', Department:'Jabatan', Year:'Tahun', Month:'Bulan', Status:'Status', Name:'Nama', Position:'Jawatan',
   'HOD score':'Skor HOD', 'Self rating':'Penilaian kendiri', 'Final score':'Skor akhir', Rating:'Penarafan', Incentive:'Insentif', Total:'Jumlah',
@@ -274,14 +274,33 @@ function apprCalc(a) {  // use the record's own weight/band snapshot, current wo
 }
 const bandIdx = (cfgBands, band) => band ? cfgBands.slice().sort((x, y) => y.min - x.min).findIndex(b => b.name === band.name) : -1;
 const chip = (v, cls) => `<span class="chip c-${esc(String(cls || v).replace(/ /g, '.'))}">${esc(v)}</span>`;
-const capaOverdue = c => c.status !== 'Closed' && c.due && c.due < todayISO();
+/* show cause (disciplinary) helpers - records live in collection 'capa' */
+const CASE_STATUS = ['Draft', 'Issued to employee', 'Response received', 'Submitted to HR', 'Decided', 'Filed'];
+const MIS_TYPES = [['Negligence at Work', 'Kecuaian Semasa Kerja'], ['Failure to Follow Instructions', 'Tidak Mematuhi Arahan Yang Diberikan'], ['Unsatisfactory Work Quality', 'Kualiti Kerja Tidak Memuaskan'], ['Safety Procedure Violation', 'Pelanggaran Prosedur Keselamatan'], ['Non-compliance with SOP', 'Tidak Mematuhi Prosedur Kerja (SOP)'], ['Misuse of Company Equipment', 'Penyalahgunaan Peralatan Syarikat'], ['Others', 'Lain-lain']];
+const ATT_TYPES = [['Late for Work', 'Lewat Hadir Kerja'], ['Absent Without Authorisation', 'Tidak Hadir Kerja Tanpa Kebenaran'], ['Early Departure Without Authorisation', 'Keluar Awal Tanpa Kebenaran'], ['Failure to Punch In / Punch Out', 'Tidak Punch In / Punch Out'], ['Others', 'Lain-lain']];
+const DECISION_OPTS = [['Warning', 'Peringatan', 'informal, not placed on personal file'], ['No Action Required', 'Tiada Tindakan Diperlukan', 'explanation accepted / not substantiated'], ['Verbal Warning 1', 'Amaran Lisan 1', ''], ['Verbal Warning 2', 'Amaran Lisan 2', ''], ['Written Warning 1', 'Amaran Bertulis 1', ''], ['Written Warning 2', 'Amaran Bertulis 2', ''], ['Written Warning 3', 'Amaran Bertulis 3', '']];
 const WARN_LEVELS = ['Verbal Warning 1', 'Verbal Warning 2', 'Written Warning 1', 'Written Warning 2', 'Written Warning 3'];
-const DECISIONS = ['', 'No disciplinary action', 'Counselling / coaching', ...WARN_LEVELS];
 const isWarning = d => WARN_LEVELS.includes(d);
 const warnChip = d => `<span class="chip" style="${d.startsWith('Written') ? 'background:var(--redbg);color:var(--red)' : 'background:var(--amberbg);color:var(--amber)'}">${esc(d)}</span>`;
-function warningsOf(code, exceptId) {  // a staff's warnings from CAPA, oldest first
+const addDays = (iso, n) => { const d = new Date(iso || todayISO()); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const caseOverdue = c => c.status === 'Issued to employee' && c.responseDue && c.responseDue < todayISO();
+const capaOverdue = caseOverdue;
+const formLabel = f => f === 'Attendance' ? 'Attendance Issue' : 'MisConduct';
+function caseSummary(c) {
+  const types = (c.types || []).map(x => x === 'Others' && c.typeOther ? 'Others: ' + c.typeOther : x).join(', ');
+  const body = c.formType === 'Attendance' ? (c.attDetails || []).filter(Boolean)[0] : c.facts;
+  return [types, (body || '').slice(0, 120)].filter(Boolean).join(' – ');
+}
+function caseNext(c) {
+  return {'Draft': 'Complete the case details and issue to employee', 'Issued to employee': caseOverdue(c) ? 'Employee response overdue (due ' + dmy(c.responseDue) + ')' : 'Waiting for employee response (due ' + dmy(c.responseDue) + ')',
+    'Response received': 'Submit to HR – no decision before HR review', 'Submitted to HR': 'HR to review and record the decision', 'Decided': 'Get signatures, then file original with HR', 'Filed': 'Completed'}[c.status || 'Draft'];
+}
+const caseSuspension = c => [c.suspend && c.suspend.on ? `Suspension without pay ${c.suspend.days || '?'} day(s) from ${dmy(c.suspend.from)}` : '', c.meal && c.meal.on ? `Free meal suspended ${c.meal.days || '?'} day(s) from ${dmy(c.meal.from)}` : ''].filter(Boolean).join('; ');
+// view of a case as a warning-register row
+const wv = w => ({...w, warnDate: w.decisionDate || w.incidentDate || w.date, issuedBy: w.approvedBy, letterRef: w.no, ackDate: (w.ack || {}).date || ((w.ack || {}).refused ? 'Refused – witness ' + ((w.ack || {}).witness || '') : ''), desc: caseSummary(w), extra: caseSuspension(w)});
+function warningsOf(code, exceptId) {  // a staff's formal warnings (oldest first)
   return Object.entries(S.docs.capa).filter(([id, d]) => id !== exceptId && d.data.staffCode === code && isWarning(d.data.decision))
-    .map(([id, d]) => ({id, ...d.data, dept: d.dept})).sort((a, b) => (a.warnDate || a.date || '').localeCompare(b.warnDate || b.date || ''));
+    .map(([id, d]) => wv({id, ...d.data, dept: d.dept})).sort((a, b) => (a.warnDate || '').localeCompare(b.warnDate || ''));
 }
 function nextWarning(code, exceptId) {
   const w = warningsOf(code, exceptId); if (!w.length) return WARN_LEVELS[0];
@@ -300,9 +319,9 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('beforeunload', e => { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
 
 function nav() {
-  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'CAPA', '⚑'], ['warnings', 'Warnings', '⚠'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
+  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'Show Cause', '⚑'], ['warnings', 'Warnings', '⚠'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
   if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
-  const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards'}[cur] || cur;
+  const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards', case: 'capa'}[cur] || cur;
   $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
   const me = S.me || {};
   $('#meBox').innerHTML = `<b>${esc(me.display_name || me.email || '')}</b>${esc(me.role || '')}${me.role === 'HOD' || me.role === 'Viewer' ? ' · ' + esc((me.depts || []).join(', ')) : ''}
@@ -334,7 +353,7 @@ VIEWS.dashboard = function () {
   apprs.forEach(d => { const c = apprCalc(d.data); if (c.selfMissing) selfMissing++; const i = bandIdx(cfg.bands, c.band); if (i >= 0) bandCount[i]++; });
   const scored = bandCount.reduce((a, b) => a + b, 0);
   const capas = Object.values(S.docs.capa).map(d => d.data);
-  const open = capas.filter(c => c.status !== 'Closed').length, overdue = capas.filter(capaOverdue).length;
+  const open = capas.filter(c => c.status !== 'Filed').length, overdue = capas.filter(caseOverdue).length;
   const colors = ['#8a6cc6', '#5fbf9b', '#f2b07e', '#e07a8f'];
   const hr = new Date().getHours(); const first = esc(((S.me && (S.me.display_name || S.me.email)) || '').split(/[ @]/)[0]);
   const greet = LANG === 'bm' ? (hr < 12 ? 'Selamat pagi' : hr < 19 ? 'Selamat petang' : 'Selamat malam') : (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening');
@@ -342,7 +361,7 @@ VIEWS.dashboard = function () {
   <div class="grid g4" style="margin-bottom:16px">
     <div class="stat"><div class="k">${t('Appraisals')} ${year}</div><div class="v">${byStatus('Approved')}/${apprs.length}</div><div class="s">approved · ${byStatus('Submitted')} submitted · ${byStatus('Draft')} draft</div></div>
     <div class="stat"><div class="k">Self-rating missing</div><div class="v" style="color:${selfMissing ? 'var(--amber)' : 'inherit'}">${selfMissing}</div><div class="s">final score waits for it</div></div>
-    <div class="stat"><div class="k">CAPA open</div><div class="v">${open}</div><div class="s">${overdue ? `<span style="color:var(--red)">${overdue} overdue</span>` : 'none overdue'}</div></div>
+    <div class="stat"><div class="k">Show cause open</div><div class="v">${open}</div><div class="s">${overdue ? `<span style="color:var(--red)">${overdue} response overdue</span>` : 'none overdue'}</div></div>
     <div class="stat"><div class="k">Staff (active)</div><div class="v">${staffList().filter(s => s.active !== false).length}</div><div class="s">${staffList().filter(s => s.active !== false && s.scorecard).length} on monthly scorecard</div></div>
   </div>`;
   // scorecard depts
@@ -359,10 +378,10 @@ VIEWS.dashboard = function () {
     <div class="bar">${bands.map((b, i) => `<span style="width:${scored ? bandCount[i] / scored * 100 : 0}%;background:${colors[i]}"></span>`).join('')}</div>
     <div class="legend" style="margin-top:8px">${bands.map((b, i) => `<span><i style="background:${colors[i]}"></i>${esc(LANG === 'bm' ? b.bm : b.name)}: <b>${bandCount[i]}</b></span>`).join('')}</div></div>`;
   // attention list
-  const att = Object.entries(S.docs.capa).filter(([, d]) => d.data.status !== 'Closed')
-    .sort(([, a], [, b]) => (capaOverdue(b.data) - capaOverdue(a.data)) || (a.data.due || '9').localeCompare(b.data.due || '9'))
-    .map(([id, d]) => { const c = d.data; return `<a href="#/capa/${esc(id)}">${esc(c.no)}</a> · ${esc(deptName(d.dept))}${c.staffName ? ' · ' + esc(c.staffName) : ''} – ${esc((c.desc || '').slice(0, 70))} ${capaOverdue(c) ? chip('Overdue') : c.due ? '<span class="muted small">due ' + dmy(c.due) + '</span>' : ''}${isWarning(c.decision) ? ' ' + warnChip(c.decision) : ''}`; });
-  h += `<div class="card"><h3>CAPA needing attention <small>· ${att.length} open</small></h3>${att.length ? `<div style="max-height:320px;overflow:auto"><ul style="margin:0;padding-left:18px">${att.map(x => `<li style="margin-bottom:6px">${x}</li>`).join('')}</ul></div>` : '<div class="muted">No open CAPA.</div>'}</div></div>`;
+  const att = Object.entries(S.docs.capa).filter(([, d]) => d.data.status !== 'Filed')
+    .sort(([, a], [, b]) => (caseOverdue(b.data) - caseOverdue(a.data)) || CASE_STATUS.indexOf(b.data.status) - CASE_STATUS.indexOf(a.data.status))
+    .map(([id, d]) => { const c = d.data; return `<a href="#/case/${esc(id)}">${esc(c.no)}</a> · ${esc(c.staffName || '')} (${esc(deptName(d.dept))}) · ${esc(formLabel(c.formType))} – <span class="${caseOverdue(c) ? '' : 'muted'}" style="${caseOverdue(c) ? 'color:var(--red)' : ''}">${esc(caseNext(c))}</span>`; });
+  h += `<div class="card"><h3>Show cause needing attention <small>· ${att.length} open</small></h3>${att.length ? `<div style="max-height:320px;overflow:auto"><ul style="margin:0;padding-left:18px">${att.map(x => `<li style="margin-bottom:6px">${x}</li>`).join('')}</ul></div>` : '<div class="muted">No open show cause cases.</div>'}</div></div>`;
   $('#main').innerHTML = h;
   bindGo();
 };
@@ -627,12 +646,12 @@ VIEWS.scorecard = function (id) {
   const c = Calc.scorecard(W);
   const gateRows = W.gate.map((g, i) => `<tr><td>${esc(g.code)}</td><td>${esc(g.item)}</td><td>${g.critical ? '<b>Yes</b>' : 'No'}</td>
     <td><select class="in" style="width:auto" data-b="gate.${i}.result" ${ro}>${['', 'Pass', 'To Improve', 'Fail'].map(o => `<option ${g.result === o ? 'selected' : ''} value="${o}">${o || '—'}</option>`).join('')}</select></td>
-    <td id="gf${i}">${Calc.gateFlag(g) ? chip(Calc.gateFlag(g)) : ''}</td><td class="noprint">${ed && (g.result === 'Fail' || g.result === 'To Improve') ? `<button class="btn sm" data-capa="gate:${i}">${t('Open CAPA')}</button>` : ''}</td></tr>`).join('');
+    <td id="gf${i}">${Calc.gateFlag(g) ? chip(Calc.gateFlag(g)) : ''}</td></tr>`).join('');
   const kpiRows = W.kpis.map((k, i) => { const kc = c.kpis[i];
     return `<tr><td>${esc(k.code)}</td><td>${esc(k.name)}</td><td>${esc(k.unit)}</td><td>${esc(k.dir)}</td><td class="n">${fmt(k.target, 2)}</td><td class="n">${fmt(k.threshold, 2)}</td>
     <td class="n"><input class="in num" type="number" step="any" data-b="kpis.${i}.actual" data-n="1" value="${k.actual ?? ''}" ${ro}></td>
     <td class="n" id="ks${i}">${kc.score === null ? '–' : fmt(kc.score, 2)}</td><td class="n">${fmt(k.weight, 2)}</td><td class="n" id="kc${i}">${fmt(kc.contribution, 4)}</td><td id="kf${i}">${kc.flag ? chip(kc.flag) : ''}</td>
-    <td><input class="in" style="min-width:160px" data-b="kpis.${i}.note" value="${esc(k.note)}" ${ro} placeholder="note"></td><td class="noprint">${ed && kc.flag === 'RED' ? `<button class="btn sm" data-capa="kpi:${i}">${t('Open CAPA')}</button>` : ''}</td></tr>`; }).join('');
+    <td><input class="in" style="min-width:160px" data-b="kpis.${i}.note" value="${esc(k.note)}" ${ro} placeholder="note"></td></tr>`; }).join('');
   const behHead = W.staff.map(p => `<th class="n" title="${esc(staffName(p.code))}">${esc(p.name)}</th>`).join('');
   const behRows = W.behaviour.map((b, bi) => `<tr><td>${esc(b.code)}</td><td>${esc(b.name)}</td><td class="n">${fmt(b.weight, 2)}</td>${W.staff.map((p, pi) => `<td class="n"><input class="in num" style="width:58px" type="number" min="1" max="5" step="0.5" data-b="staff.${pi}.scores.${bi}" data-n="1" value="${(p.scores || [])[bi] ?? ''}" ${ro}></td>`).join('')}</tr>`).join('');
   const sumRows = W.staff.map((p, pi) => { const q = c.staff[pi];
@@ -655,10 +674,10 @@ VIEWS.scorecard = function (id) {
     <label class="f"><span>Gate floor (0 = hard gate, 0.5 = half, 1 = off)</span><input class="in" type="number" step="0.05" min="0" max="1" data-b="floor" data-n="1" value="${W.floor ?? 0}" ${pol}></label>
     <label class="f"><span>Base incentive (RM)</span><input class="in" type="number" step="1" data-b="base" data-n="1" value="${W.base ?? ''}" ${pol}></label></div>
     <label class="f" style="max-width:520px"><span>Credited hours</span><select class="in" data-b="creditRule" ${pol}><option value="all" ${W.creditRule !== 'worked' ? 'selected' : ''}>Worked + approved leave + OT (per Guide)</option><option value="worked" ${W.creditRule === 'worked' ? 'selected' : ''}>Worked hours only</option></select></label></div>
-  <div class="card"><h3>Tier 0 · ${t('Compliance gate')} <small>· Pass / To Improve (amber, opens CAPA, no pay cut) / Fail (critical Fail applies the gate floor to every payout)</small></h3>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th>Critical?</th><th>Result</th><th>Flag</th><th class="noprint"></th></tr></thead><tbody>${gateRows}</tbody></table></div></div>
+  <div class="card"><h3>Tier 0 · ${t('Compliance gate')} <small>· Pass / To Improve (amber, no pay cut) / Fail (critical Fail applies the gate floor to every payout)</small></h3>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th>Critical?</th><th>Result</th><th>Flag</th></tr></thead><tbody>${gateRows}</tbody></table></div></div>
   <div class="card"><h3>Tier 1 · ${t('Productivity KPIs (team)')} <small>· score 3 at threshold, 5 at target, 0–5</small></h3>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>KPI</th><th>Unit</th><th>Dir</th><th class="n">Target</th><th class="n">Threshold</th><th class="n">Actual</th><th class="n">Score</th><th class="n">Weight</th><th class="n">Contribution</th><th>Flag</th><th>Note</th><th class="noprint"></th></tr></thead><tbody>${kpiRows}</tbody>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>KPI</th><th>Unit</th><th>Dir</th><th class="n">Target</th><th class="n">Threshold</th><th class="n">Actual</th><th class="n">Score</th><th class="n">Weight</th><th class="n">Contribution</th><th>Flag</th><th>Note</th></tr></thead><tbody>${kpiRows}</tbody>
     <tfoot><tr><td colspan="8">Team productivity subtotal</td><td class="n">${fmt(c.kpiWeight, 2)}</td><td class="n" id="kTot">${fmt(c.teamProd, 4)}</td><td colspan="3"></td></tr></tfoot></table></div></div>
   <div class="card"><h3>Tier 2 · ${t('Behaviour & discipline (individual)')} <small>· graded 1–5, weights total ${fmt(c.behWeight, 2)}${Math.abs(c.behWeight - 0.4) > 1e-9 ? ' ⚠ should be 0.40' : ''}</small></h3>
     <div class="tbl-wrap beh"><table class="t"><thead><tr><th>Code</th><th>Criterion</th><th class="n">Weight</th>${behHead}</tr></thead><tbody>${behRows}</tbody>
@@ -677,10 +696,9 @@ VIEWS.scorecard = function (id) {
     ${adm && W.status !== 'Approved' ? `<button class="btn" id="cApprove">${t('Approve')}</button>` : ''}
     ${adm && W.status === 'Approved' ? `<button class="btn" id="cReopen">${t('Reopen')}</button>` : ''}
     <button class="btn" id="cPrint">${t('Print')}</button><span class="sp"></span>${adm ? `<button class="btn d" id="cDel">${t('Delete')}</button>` : ''}</div>`;
-  bindInputs($('#main'), el => { recalcScorecard(); if (el.dataset.b.endsWith('.result')) refreshCapaButtons(); });
+  bindInputs($('#main'), () => recalcScorecard());
   const rl = $('#reload'); if (rl) rl.onclick = e => { e.preventDefault(); DIRTY = false; W = null; render(); };
   const sh = $('#stdHelp'); if (sh) sh.onclick = () => { const d = prompt('Working days in ' + monthName(W.month) + '? (standard hours = days × 9)'); if (d && +d > 0) { W.stdHours = +d * 9; DIRTY = true; document.querySelector('[data-b=stdHours]').value = W.stdHours; recalcScorecard(); } };
-  bindCapaButtons();
   $('#main').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const i = +b.dataset.rm; if (!confirm('Remove ' + W.staff[i].name + ' from this month?')) return; W.staff.splice(i, 1); DIRTY = true; rerenderKeep(); });
   const pb = $('#pasteBtn'); if (pb) pb.onclick = pasteHours;
   const ab = $('#addStaffBtn'); if (ab) ab.onclick = () => addStaffToMonth(doc.dept);
@@ -706,19 +724,6 @@ function recalcScorecard() {
   set('kTot', fmt(c.teamProd, 4)); set('sTp', fmt(c.teamProd, 3)); set('sGf', c.gateFactor); $('#sGf').style.color = c.gateFactor < 1 ? 'var(--red)' : 'var(--green)';
   set('sGfs', `${c.critFails} critical fail(s) · floor ${pct(W.floor)}`); set('sTot', rm(c.total)); set('sTot2', rm(c.total));
   set('sTodo', c.gateMissing + c.actualsMissing + c.staff.filter(s => s.missing).length); set('sTodos', `${c.gateMissing} gate · ${c.actualsMissing} KPI · ${c.staff.filter(s => s.missing).length} staff behaviour`);
-}
-function refreshCapaButtons() {
-  // show/hide "Open CAPA" for gate rows without re-rendering inputs
-  W.gate.forEach((g, i) => { const cell = $('#gf' + i) && $('#gf' + i).nextElementSibling; if (cell) cell.innerHTML = (g.result === 'Fail' || g.result === 'To Improve') ? `<button class="btn sm" data-capa="gate:${i}">${t('Open CAPA')}</button>` : ''; });
-  bindCapaButtons();
-}
-function bindCapaButtons() {
-  $('#main').querySelectorAll('[data-capa]').forEach(b => b.onclick = () => {
-    const [kind, i] = b.dataset.capa.split(':'); const src = kind === 'gate' ? W.gate[+i] : W.kpis[+i];
-    const dept = W._key[1].split('-')[0];
-    const desc = kind === 'gate' ? `${src.item}: ${src.result}` : `${src.name}: actual ${src.actual} ${src.unit} vs threshold ${src.threshold} (target ${src.target})`;
-    openCapaForm(null, {dept, month: W.month, source: `${src.code} ${kind === 'gate' ? src.item : src.name}`, desc, severity: kind === 'gate' && src.result === 'Fail' && src.critical ? 'Major' : 'Minor', link: W._key[1]});
-  });
 }
 function pasteHours() {
   modal(`<h3>${t('Paste hours')}</h3>
@@ -822,77 +827,196 @@ function spark(vals, k) {
   return `<svg class="spark" width="${W2}" height="${H}">${line(N(k.target))}${line(N(k.threshold))}<polyline fill="none" stroke="#7a5db0" stroke-width="1.8" points="${pts.map(p => x(p[0]) + ',' + y(p[1])).join(' ')}"/>${pts.map(p => `<circle cx="${x(p[0])}" cy="${y(p[1])}" r="2" fill="#7a5db0"/>`).join('')}</svg>`;
 }
 
-/* =================================================================== CAPA */
-let CF = {dept: '', status: 'open'};
+/* =================================================================== SHOW CAUSE (disciplinary, Rev 26/07) */
+let CF = {dept: '', status: 'open', form: ''};
 VIEWS.capa = function (arg) {
-  if (arg) { const d = S.docs.capa[arg]; if (d) { openCapaForm(arg); } }
+  if (arg) { go('#/case/' + arg); return; }
   const list = Object.entries(S.docs.capa).map(([id, d]) => ({id, dept: d.dept, ...d.data}))
-    .filter(c => (!CF.dept || c.dept === CF.dept) && (CF.status === 'all' || (CF.status === 'open' ? c.status !== 'Closed' : c.status === 'Closed')))
-    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.no || '').localeCompare(a.no || ''));
+    .filter(c => (!CF.dept || c.dept === CF.dept) && (!CF.form || c.formType === CF.form) && (CF.status === 'all' || (CF.status === 'open' ? c.status !== 'Filed' : CF.status === 'overdue' ? caseOverdue(c) : c.status === CF.status)))
+    .sort((a, b) => (b.issueDate || b.incidentDate || '').localeCompare(a.issueDate || a.incidentDate || '') || (b.no || '').localeCompare(a.no || ''));
   const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
-  $('#main').innerHTML = `<div class="ph"><div><h2>${t('CAPA')}</h2><div class="sub">Corrective &amp; Preventive Action log · open a line whenever a gate item is not green or a KPI breaches threshold · root cause before fix</div></div>
-    <div class="row">${role() !== 'Viewer' ? `<button class="btn p" id="cNew">+ ${t('New CAPA')}</button>` : ''}<button class="btn" id="cCsv">${t('Export CSV')}</button></div></div>
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Show Cause')}</h2><div class="sub">Employee Disciplinary Management Form (Rev 26/07) · MisConduct and Attendance Issue · HR decides, HOD raises the case</div></div>
+    <div class="row">${role() !== 'Viewer' ? `<button class="btn p" id="cNew">+ New show cause</button>` : ''}<button class="btn" id="cCsv">${t('Export CSV')}</button></div></div>
     <div class="card"><div class="row" style="margin-bottom:12px"><select class="in" style="width:auto" id="cfD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d.code)}" ${CF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
-    <select class="in" style="width:auto" id="cfS">${[['open', 'Open + in progress'], ['closed', 'Closed'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${CF.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${list.length} records</span></div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>No</th><th>Date</th><th>${t('Department')}</th><th>Staff</th><th>Source</th><th>Non-conformance</th><th>Decision</th><th>Owner</th><th>Due</th><th>${t('Status')}</th></tr></thead><tbody>
-    ${list.map(c => `<tr class="click" data-capaid="${esc(c.id)}"><td>${esc(c.no)}</td><td>${dmy(c.date)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(c.source)}</td><td>${esc((c.desc || '').slice(0, 80))}</td><td>${isWarning(c.decision) ? warnChip(c.decision) : esc(c.decision)}</td><td>${esc(c.owner)}</td><td>${dmy(c.due)}</td><td>${capaOverdue(c) ? chip('Overdue') : chip(c.status || 'Open')}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No CAPA records.</td></tr>'}
+    <select class="in" style="width:auto" id="cfF"><option value="">All forms</option><option value="MisConduct" ${CF.form === 'MisConduct' ? 'selected' : ''}>MisConduct</option><option value="Attendance" ${CF.form === 'Attendance' ? 'selected' : ''}>Attendance Issue</option></select>
+    <select class="in" style="width:auto" id="cfS">${[['open', 'Open (not filed)'], ['overdue', 'Response overdue'], ...CASE_STATUS.map(x => [x, x]), ['all', 'All']].map(([v, l]) => `<option value="${v}" ${CF.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${list.length} cases</span></div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Ref no</th><th>Incident</th><th>${t('Department')}</th><th>Staff</th><th>Form</th><th>Type of issue</th><th>Response due</th><th>Decision</th><th>${t('Status')}</th></tr></thead><tbody>
+    ${list.map(c => `<tr class="click" data-go="#/case/${esc(c.id)}"><td>${esc(c.no)}</td><td>${dmy(c.incidentDate)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(formLabel(c.formType))}</td><td>${esc((c.types || []).join(', '))}</td><td>${caseOverdue(c) ? `<span style="color:var(--red);font-weight:600">${dmy(c.responseDue)} overdue</span>` : dmy(c.responseDue)}</td><td>${isWarning(c.decision) ? warnChip(c.decision) : esc(c.decision || '')}${caseSuspension(c) ? '<div class="small" style="color:var(--red)">' + esc(caseSuspension(c)) + '</div>' : ''}</td><td>${chip(c.status || 'Draft', c.status === 'Filed' ? 'Closed' : c.status === 'Decided' ? 'Approved' : c.status === 'Draft' ? 'Draft' : 'Open')}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No show cause cases.</td></tr>'}
     </tbody></table></div></div>`;
+  bindGo();
   $('#cfD').onchange = e => { CF.dept = e.target.value; render(); };
+  $('#cfF').onchange = e => { CF.form = e.target.value; render(); };
   $('#cfS').onchange = e => { CF.status = e.target.value; render(); };
-  document.querySelectorAll('[data-capaid]').forEach(r => r.onclick = () => openCapaForm(r.dataset.capaid));
-  const n = $('#cNew'); if (n) n.onclick = () => openCapaForm(null, {});
-  $('#cCsv').onclick = () => downloadCSV('capa-log.csv', [['No', 'Date', 'Month', 'Department', 'Source (gate / KPI)', 'Batch / Lot', 'Non-conformance description', 'Severity', 'Immediate containment', 'Root cause', 'Corrective action', 'Preventive action', 'Owner', 'Due date', 'Verification', 'Status', 'Closed on', 'Employee ID', 'Staff', 'Decision', 'Warning date', 'Issued by', 'Letter ref', 'Staff acknowledged on'],
-    ...list.map(c => [c.no, dmy(c.date), c.month, deptName(c.dept), c.source, c.batch, c.desc, c.severity, c.containment, c.rootCause, c.corrective, c.preventive, c.owner, dmy(c.due), c.verification, c.status, dmy(c.closedDate), c.staffCode, c.staffName, c.decision, dmy(c.warnDate), c.issuedBy, c.letterRef, dmy(c.ackDate)])]);
+  const n = $('#cNew'); if (n) n.onclick = newCaseDialog;
+  $('#cCsv').onclick = () => downloadCSV('show-cause.csv', [['Ref no', 'Form', 'Employee ID', 'Staff', 'Department', 'Position', 'Work station', 'Date of incident', 'Type of issue', 'Facts / attendance details', 'Consequences', 'Issued on', 'Response due', 'Employee response', 'Status', 'Decision', 'Suspension / free meal', 'Decision date', 'Approved by', 'Acknowledged on', 'HR personnel', 'HR date'],
+    ...list.map(c => [c.no, formLabel(c.formType), c.staffCode, c.staffName, deptName(c.dept), c.position, c.workStation, dmy(c.incidentDate), (c.types || []).join('; ') + (c.typeOther ? ' (' + c.typeOther + ')' : ''), c.formType === 'Attendance' ? (c.attDetails || []).filter(Boolean).join(' | ') : c.facts, c.consequences, dmy(c.issueDate), dmy(c.responseDue), c.refused ? 'Employee refused to complete' : c.response, c.status, c.decision, caseSuspension(c), dmy(c.decisionDate), c.approvedBy, (c.ack || {}).refused ? 'Refused to sign' : dmy((c.ack || {}).date), (c.hr || {}).name, dmy((c.hr || {}).date)])]);
 };
-function openCapaForm(id, preset) {
-  const doc = id ? S.docs.capa[id] : null;
-  const depts = deptList().filter(d => canEditDept(d.code));
-  const c = doc ? clone(doc.data) : {date: todayISO(), month: todayISO().slice(0, 7), status: 'Open', severity: 'Minor', ...preset};
-  const dept = doc ? doc.dept : (preset && preset.dept) || (depts[0] && depts[0].code);
-  const ed = doc ? canEditDept(doc.dept) : depts.length > 0; const ro = ed ? '' : 'disabled';
-  const F = (k, l, type, opts) => `<label class="f"><span>${l}</span>${type === 'ta' ? `<textarea class="in" name="${k}" ${ro}>${esc(c[k])}</textarea>` : type === 'sel' ? `<select class="in" name="${k}" ${ro}>${opts.map(o => `<option ${c[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` : `<input class="in" name="${k}" type="${type || 'text'}" value="${esc(c[k])}" ${ro}>`}</label>`;
-  modal(`<h3>${doc ? esc(c.no) : t('New CAPA')} ${doc ? chip(c.status) : ''}</h3>
-    <div class="grid g3">${F('date', 'Date', 'date')}${F('month', 'Month', 'month')}<label class="f"><span>${t('Department')}</span><select class="in" name="dept" ${doc ? 'disabled' : ro}>${(doc ? deptList() : depts).map(d => `<option value="${esc(d.code)}" ${d.code === dept ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select></label></div>
-    <div class="grid g3">${F('source', 'Source (gate / KPI)')}${F('batch', 'Batch / Lot')}${F('severity', 'Severity', 'sel', ['Minor', 'Major', 'Critical'])}</div>
-    ${F('desc', 'Non-conformance description', 'ta')}${F('containment', 'Immediate containment', 'ta')}${F('rootCause', 'Root cause', 'ta')}
-    <div class="grid g2">${F('corrective', 'Corrective action', 'ta')}${F('preventive', 'Preventive action', 'ta')}</div>
-    <div class="grid g3">${F('owner', 'Owner')}${F('due', 'Due date', 'date')}${F('status', t('Status'), 'sel', ['Open', 'In progress', 'Closed'])}</div>
-    <div class="grid g2">${F('verification', 'Verification (who checked, how)')}${F('closedDate', 'Closed on', 'date')}</div>
-    <div class="card" style="background:#faf7ff;margin:6px 0 10px"><h3>Staff involved &amp; decision <small>· a warning decision is recorded in the Warnings register</small></h3>
-    <div class="grid g2"><label class="f"><span>Staff involved (if any)</span><select class="in" name="staffCode" ${ro}><option value="">— none / team issue —</option>${staffList().filter(s => s.active !== false || s.code === c.staffCode).map(s => `<option value="${esc(s.code)}" ${c.staffCode === s.code ? 'selected' : ''}>${esc(s.code)} – ${esc(s.name)} (${esc(s.dept)})</option>`).join('')}</select></label>
-    <label class="f"><span>Decision</span><select class="in" name="decision" ${ro}>${DECISIONS.map(o => `<option value="${esc(o)}" ${c.decision === o ? 'selected' : ''}>${esc(o || '— not decided —')}</option>`).join('')}</select></label></div>
-    <div id="warnHint" class="small" style="margin:-4px 0 8px"></div>
-    <div id="warnBox" class="grid g4">${F('warnDate', 'Warning date', 'date')}${F('issuedBy', 'Issued by')}${F('letterRef', 'Letter ref no')}${F('ackDate', 'Staff acknowledged on', 'date')}</div></div>
-    ${c.link ? `<div class="small muted">Linked scorecard: <a href="#/scorecard/${esc(c.link)}">${esc(c.link)}</a></div>` : ''}
-    <div id="capaErr" class="err hide"></div>
-    <div class="row" style="margin-top:12px">${doc && isAdmin() ? `<button class="btn d" id="cxDel">${t('Delete')}</button>` : ''}<button class="btn" id="cxPrint">${t('Print')}</button><span class="sp"></span><button class="btn" id="cxC">${t('Close')}</button>${ed ? `<button class="btn p" id="cxS">${t('Save')}</button>` : ''}</div>`, box => {
-    box.querySelector('#cxC').onclick = () => { closeModal(); if (parseHash().v === 'capa' && parseHash().arg) go('#/capa'); };
-    const read = () => { const o = {...c}; box.querySelectorAll('[name]').forEach(el => { if (el.name !== 'dept') o[el.name] = el.value; }); o.staffName = o.staffCode ? staffName(o.staffCode) : ''; return o; };
-    const syncWarn = () => {
-      const code = box.querySelector('[name=staffCode]').value, dec = box.querySelector('[name=decision]').value;
-      box.querySelector('#warnBox').style.display = isWarning(dec) ? '' : 'none';
-      const prev = code ? warningsOf(code, id) : [];
-      box.querySelector('#warnHint').innerHTML = !code ? '' : (prev.length ? `Previous warnings: ${prev.map(w => warnChip(w.decision) + ' <span class="muted">' + dmy(w.warnDate || w.date) + '</span>').join(' ')}. ` : 'No previous warnings. ') + `Next level by sequence: <b>${esc(nextWarning(code, id))}</b>`;
+function newCaseDialog() {
+  const depts = deptList().filter(d => canEditDept(d.code)).map(d => d.code);
+  const staff = staffList().filter(x => x.active !== false && depts.includes(x.dept));
+  modal(`<h3>New show cause</h3>
+    <div class="info small"><b>Which form?</b> Late, absent without authorisation (AWOL), no punch in/out, left early → <b>Attendance Issue</b>. Negligence, not following instructions, SOP or safety breach, misuse of equipment, poor work quality → <b>MisConduct</b>. Both on the same day → raise <b>two</b> cases.</div>
+    <div class="grid g2"><label class="f"><span>Form</span><select class="in" id="ncF"><option value="MisConduct">MisConduct</option><option value="Attendance">Attendance Issue</option></select></label>
+    <label class="f"><span>Date of incident</span><input class="in" type="date" id="ncD" value="${todayISO()}"></label></div>
+    <label class="f"><span>Employee</span><select class="in" id="ncS"><option value="">— choose —</option>${staff.map(x => `<option value="${esc(x.code)}">${esc(x.code)} – ${esc(x.name)} (${esc(deptName(x.dept))})</option>`).join('')}</select></label>
+    <div id="ncErr" class="err hide"></div>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="ncC">${t('Cancel')}</button><button class="btn p" id="ncGo">Create</button></div>`, box => {
+    const q = x => box.querySelector(x);
+    q('#ncC').onclick = closeModal;
+    q('#ncGo').onclick = async () => {
+      const code = q('#ncS').value; if (!code) { q('#ncErr').textContent = 'Choose the employee.'; q('#ncErr').classList.remove('hide'); return; }
+      const st = S.docs.staff[code].data; const id = newId('SC');
+      const data = {formType: q('#ncF').value, staffCode: code, staffName: st.name, position: st.position || st.grade || '', workStation: deptName(st.dept), incidentDate: q('#ncD').value,
+        types: [], typeOther: '', facts: '', consequences: '', questions: ['', ''], attDetails: ['', '', ''], policy: q('#ncF').value === 'Attendance' ? 'GFB Attendance Policy: leave must be applied in advance via iCAPT or approved by the supervisor before being absent; absence must be notified to the supervisor before the start of the shift.' : '', documents: '',
+        issueDate: todayISO(), responseDue: addDays(todayISO(), 3), response: '', responseDate: '', refused: false, witness: '', status: 'Draft',
+        decision: '', suspend: {on: false, days: '', from: ''}, meal: {on: false, days: '', from: ''}, managerNotes: '', decisionDate: '', approvedBy: '', approvedDate: '',
+        ack: {name: st.name, date: '', refused: false, witness: ''}, hr: {name: '', date: ''}, filed: {original: false, copy: false}};
+      q('#ncGo').disabled = true;
+      try { await save('capa', id, st.dept, data); closeModal(); go('#/case/' + id); } catch (e) { q('#ncErr').textContent = errMsg(e); q('#ncErr').classList.remove('hide'); q('#ncGo').disabled = false; }
     };
-    box.querySelector('[name=staffCode]').addEventListener('change', syncWarn); box.querySelector('[name=decision]').addEventListener('change', syncWarn); syncWarn();
-    box.querySelector('#cxPrint').onclick = () => { const o = read(); outputDoc(letterhead('CORRECTIVE & PREVENTIVE ACTION (CAPA)', o.no || 'new') + `<table>${[['Date', dmy(o.date)], ['Month', o.month], ['Department', deptName(dept)], ['Source', o.source], ['Batch / Lot', o.batch], ['Severity', o.severity], ['Non-conformance', o.desc], ['Immediate containment', o.containment], ['Root cause', o.rootCause], ['Corrective action', o.corrective], ['Preventive action', o.preventive], ['Owner', o.owner], ['Due date', dmy(o.due)], ['Verification', o.verification], ['Status', o.status], ['Closed on', dmy(o.closedDate)], ['Staff involved', o.staffName ? o.staffCode + ' – ' + o.staffName : ''], ['Decision', o.decision], ...(isWarning(o.decision) ? [['Warning date', dmy(o.warnDate)], ['Issued by', o.issuedBy], ['Letter ref', o.letterRef], ['Staff acknowledged on', dmy(o.ackDate)]] : [])].map(([k, v]) => `<tr><th style="width:28%">${k}</th><td>${esc(v).replace(/\n/g, '<br>')}</td></tr>`).join('')}</table><table class="sig"><tr><td>Raised by<br><br><br>Name / Date:</td><td>Verified by (QA)<br><br><br>Name / Date:</td><td>Closed by<br><br><br>Name / Date:</td></tr></table>`, 'CAPA'); };
-    const sv = box.querySelector('#cxS'); if (sv) sv.onclick = async () => {
-      const o = read(); const d2 = doc ? doc.dept : box.querySelector('[name=dept]').value; const err = box.querySelector('#capaErr');
-      if (isWarning(o.decision) && !o.warnDate) o.warnDate = o.date || todayISO();
-      const bad = !o.desc ? 'Describe the non-conformance.' : isWarning(o.decision) && !o.staffCode ? 'A warning needs the staff involved.' : isWarning(o.decision) && !o.issuedBy ? 'Fill in who issued the warning.' : o.status === 'Closed' && (!o.rootCause || !o.corrective || !o.verification) ? 'Before closing: fill in root cause, corrective action and verification.' : '';
-      if (bad) { err.textContent = bad; err.classList.remove('hide'); return; }
-      if (o.status === 'Closed' && !o.closedDate) o.closedDate = todayISO();
-      try { const r = await save('capa', id || newId('C'), d2, o, doc ? doc.updated_at : null); closeModal(); toast('Saved ' + r.data.no); if (parseHash().v === 'capa') go('#/capa'); render(); }
-      catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); }
-    };
-    const dl = box.querySelector('#cxDel'); if (dl) dl.onclick = async () => { if (!confirm('Delete ' + c.no + '?')) return; try { await del('capa', id); closeModal(); go('#/capa'); render(); } catch (e) { toast(errMsg(e), true); } };
   });
+}
+VIEWS.case = function (id) {
+  const doc = S.docs.capa[id];
+  if (!doc) { $('#main').innerHTML = `<div class="err">Case not found.</div><a href="#/capa">${t('Back')}</a>`; return; }
+  if (!W || W._key[1] !== id) { W = clone(doc.data); W._key = ['capa', id]; W._base = doc.updated_at; DIRTY = false; }
+  const adm = isAdmin(); const ed = canEditDept(doc.dept) && (W.status !== 'Filed' || adm);
+  const ro = ed && !['Decided', 'Filed'].includes(W.status) ? '' : 'disabled';      // case details lock once decided
+  const hrro = adm && W.status !== 'Filed' ? '' : 'disabled';                         // decision: HR only
+  const signro = ed && W.status === 'Decided' ? '' : 'disabled';                      // signatures after decision
+  const att = W.formType === 'Attendance'; const TYPES = att ? ATT_TYPES : MIS_TYPES;
+  const prev = W.staffCode ? warningsOf(W.staffCode, id) : [];
+  const stepIx = CASE_STATUS.indexOf(W.status || 'Draft');
+  const list = (key, label, letters) => `${(W[key] || []).map((v, i) => `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px"><b style="width:26px">${letters ? String.fromCharCode(97 + i) + ')' : '(' + String.fromCharCode(97 + i) + ')'}</b><input class="in" data-b="${key}.${i}" value="${esc(v)}" ${ro} placeholder="${esc(label)}"></div>`).join('')}${ro ? '' : `<button class="btn sm" data-addrow="${key}">+ line</button>`}`;
+  $('#main').innerHTML = `<div class="ph"><div><div class="small"><a href="#/capa">← ${t('Show Cause')}</a></div><h2>${esc(W.no || 'New case')} · ${esc(W.staffName)}</h2>
+    <div class="sub">Employee Disciplinary Management Form (${esc(formLabel(W.formType))}) · Rev2607 · ${esc(deptName(doc.dept))}</div></div><div class="row">${chip(W.status || 'Draft', W.status === 'Filed' ? 'Closed' : W.status === 'Decided' ? 'Approved' : W.status === 'Draft' ? 'Draft' : 'Open')}</div></div>
+  <div id="staleNote" class="err hide">Someone else saved this case while you had it open. <a href="#" id="reload">Reload it</a> before saving.</div>
+  <div class="card"><div class="row" style="gap:6px">${CASE_STATUS.map((st, i) => `<span class="chip" style="${i < stepIx ? 'background:var(--greenbg);color:var(--green)' : i === stepIx ? 'background:#6b4fa0;color:#fff' : 'background:#f1eef6;color:#9a93ad'}">${i + 1}. ${esc(st)}</span>`).join('<span class="muted">›</span>')}</div>
+    <div class="small" style="margin-top:8px"><b>Next:</b> ${esc(caseNext(W))}</div></div>
+  <div class="card"><h3>Butiran Pekerja / Employee Details</h3><div class="grid g4">
+    <label class="f"><span>Employee name</span><input class="in" value="${esc(W.staffName)}" disabled></label>
+    <label class="f"><span>Staff ID</span><input class="in" value="${esc(W.staffCode)}" disabled></label>
+    <label class="f"><span>Position</span><input class="in" data-b="position" value="${esc(W.position)}" ${ro}></label>
+    <label class="f"><span>Work station</span><input class="in" data-b="workStation" value="${esc(W.workStation)}" ${ro}></label></div>
+    <div class="small muted">IC / Passport No. is not stored in the app (PDPA). Write it on the printed form.</div></div>
+  <div class="card"><h3>Butiran Kes / Case Details <small>· ${att ? 'Attendance Issue' : 'MisConduct'}</small></h3>
+    <div class="grid g4"><label class="f"><span>Date of incident${att ? ' (earliest date if several)' : ''}</span><input class="in" type="date" data-b="incidentDate" value="${esc(W.incidentDate)}" ${ro}></label></div>
+    <div class="small muted" style="margin-bottom:4px">${att ? 'Type of attendance issue' : 'Type of issue'} (tick all that apply)</div>
+    <div class="grid g2" style="gap:4px 14px;margin-bottom:8px">${TYPES.map(([en, bm]) => `<label><input type="checkbox" class="ctype" value="${esc(en)}" ${(W.types || []).includes(en) ? 'checked' : ''} ${ro}> ${esc(en)} <span class="muted small">/ ${esc(bm)}</span></label>`).join('')}</div>
+    <label class="f"><span>Others – please state</span><input class="in" data-b="typeOther" value="${esc(W.typeOther)}" ${ro}></label>
+    ${att ? `<div class="f"><span class="small muted">1. Attendance details – one line per incident: Date (Day) – reason given by the employee (what they said, not your opinion)</span><div style="margin-top:6px">${list('attDetails', 'e.g. 25/03/2025 (Wednesday) – did not report for work; WhatsApp at 8.30pm the night before saying…', true)}</div></div>
+      <label class="f"><span>2. Relevant policy / procedure</span><textarea class="in" data-b="policy" ${ro}>${esc(W.policy)}</textarea></label>
+      <label class="f"><span>3. Supporting documents (write "None" if none)</span><textarea class="in" data-b="documents" ${ro} placeholder="e.g. iCAPT punch record 25–26/03/2025, WhatsApp screenshot 24/03/2025 8.30pm">${esc(W.documents)}</textarea></label>`
+    : `<label class="f"><span>1. Facts of incident – facts only: what, when, where, who</span><textarea class="in" data-b="facts" ${ro} placeholder="e.g. On 15/07/2025 at 10.30am, … was found asleep at his workstation while the packaging line was running.">${esc(W.facts)}</textarea></label>
+      <label class="f"><span>2. Consequences – impact on production, quality, safety or colleagues</span><textarea class="in" data-b="consequences" ${ro}>${esc(W.consequences)}</textarea></label>
+      <div class="f"><span class="small muted">3. Explanation required – specific questions the employee must answer in writing</span><div style="margin-top:6px">${list('questions', 'e.g. Why were you asleep during working hours?', false)}</div></div>`}
+  </div>
+  <div class="card"><h3>Issue to employee &amp; employee response</h3><div class="grid g4">
+    <label class="f"><span>Show cause issued on</span><input class="in" type="date" data-b="issueDate" value="${esc(W.issueDate)}" ${ro}></label>
+    <label class="f"><span>Written response due by</span><input class="in" type="date" data-b="responseDue" value="${esc(W.responseDue)}" ${ro}></label>
+    <label class="f"><span>Response received on</span><input class="in" type="date" data-b="responseDate" value="${esc(W.responseDate)}" ${ro}></label></div>
+    <div class="small muted" style="margin:-4px 0 8px">Allow at least 24 hours for non-urgent cases. The employee writes the response on the form personally; type it here word-for-word for the record. Never write it on their behalf.</div>
+    <label class="f"><span>Maklum Balas / Employee response (as written by the employee)</span><textarea class="in" data-b="response" ${ro}>${esc(W.response)}</textarea></label>
+    <div class="row"><label><input type="checkbox" data-b="refused" ${W.refused ? 'checked' : ''} ${ro}> Employee refused to complete</label><label class="f" style="margin:0;flex:1;max-width:340px"><input class="in" data-b="witness" value="${esc(W.witness)}" placeholder="Witness name (if refused)" ${ro}></label></div></div>
+  <div class="card" style="${adm ? '' : 'background:#faf9fc'}"><h3>Keputusan Syarikat / Company Decision <small>· recorded by HR only, after HR review</small></h3>
+    ${prev.length ? `<div class="small" style="margin-bottom:8px">Previous formal warnings: ${prev.map(w => warnChip(w.decision) + ' <span class="muted">' + dmy(w.warnDate) + '</span>').join(' ')} · next level by sequence: <b>${esc(nextWarning(W.staffCode, id))}</b></div>` : `<div class="small muted" style="margin-bottom:8px">No previous formal warnings for this employee.</div>`}
+    <div class="grid g2" style="gap:4px 14px">${DECISION_OPTS.map(([en, bm, note]) => `<label><input type="radio" name="dec" value="${esc(en)}" ${W.decision === en ? 'checked' : ''} ${hrro}> ${esc(en)} <span class="muted small">/ ${esc(bm)}${note ? ' · ' + esc(note) : ''}</span></label>`).join('')}</div>
+    <div class="grid g3" style="margin-top:10px">
+      <div><label><input type="checkbox" data-b="suspend.on" ${W.suspend && W.suspend.on ? 'checked' : ''} ${hrro}> Suspension without pay</label><div class="row" style="flex-wrap:nowrap;margin-top:4px"><input class="in num" type="number" min="1" data-b="suspend.days" data-n="1" value="${esc((W.suspend || {}).days)}" placeholder="days" ${hrro}><input class="in" type="date" data-b="suspend.from" value="${esc((W.suspend || {}).from)}" ${hrro}></div></div>
+      <div><label><input type="checkbox" data-b="meal.on" ${W.meal && W.meal.on ? 'checked' : ''} ${hrro}> Free meal suspended <span class="muted small">(additional measure)</span></label><div class="row" style="flex-wrap:nowrap;margin-top:4px"><input class="in num" type="number" min="1" data-b="meal.days" data-n="1" value="${esc((W.meal || {}).days)}" placeholder="days" ${hrro}><input class="in" type="date" data-b="meal.from" value="${esc((W.meal || {}).from)}" ${hrro}></div></div></div>
+    <label class="f" style="margin-top:10px"><span>Manager's / Assistant Manager's notes (comments / additional instructions)</span><textarea class="in" data-b="managerNotes" ${hrro}>${esc(W.managerNotes)}</textarea></label>
+    <div class="grid g3"><label class="f"><span>Decision date</span><input class="in" type="date" data-b="decisionDate" value="${esc(W.decisionDate)}" ${hrro}></label>
+    <label class="f"><span>Approved by (supervisor / manager raising the case)</span><input class="in" data-b="approvedBy" value="${esc(W.approvedBy)}" ${hrro}></label>
+    <label class="f"><span>Approved on</span><input class="in" type="date" data-b="approvedDate" value="${esc(W.approvedDate)}" ${hrro}></label></div></div>
+  <div class="card"><h3>Signatures &amp; filing <small>· after the decision is communicated</small></h3><div class="grid g2">
+    <div><b class="small">Pengesahan Pekerja / Employee Acknowledgement</b><div class="grid g2" style="margin-top:6px"><label class="f"><span>Employee name</span><input class="in" data-b="ack.name" value="${esc((W.ack || {}).name)}" ${signro}></label><label class="f"><span>Date</span><input class="in" type="date" data-b="ack.date" value="${esc((W.ack || {}).date)}" ${signro}></label></div>
+      <div class="row"><label><input type="checkbox" data-b="ack.refused" ${(W.ack || {}).refused ? 'checked' : ''} ${signro}> Employee refused to sign</label><input class="in" style="max-width:240px" data-b="ack.witness" value="${esc((W.ack || {}).witness)}" placeholder="Witness name" ${signro}></div></div>
+    <div><b class="small">Rekod HR / HR Record</b><div class="grid g2" style="margin-top:6px"><label class="f"><span>HR personnel</span><input class="in" data-b="hr.name" value="${esc((W.hr || {}).name)}" ${adm && W.status === 'Decided' ? '' : 'disabled'}></label><label class="f"><span>Date</span><input class="in" type="date" data-b="hr.date" value="${esc((W.hr || {}).date)}" ${adm && W.status === 'Decided' ? '' : 'disabled'}></label></div>
+      <div class="row"><label><input type="checkbox" data-b="filed.original" ${(W.filed || {}).original ? 'checked' : ''} ${signro}> Original filed in personal file</label><label><input type="checkbox" data-b="filed.copy" ${(W.filed || {}).copy ? 'checked' : ''} ${signro}> Copy given to employee</label></div></div></div></div>
+  ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
+  <div class="sticky-actions row">
+    ${ed && W.status !== 'Filed' ? `<button class="btn p" id="kSave">${t('Save')}</button>` : ''}
+    ${ed && W.status === 'Draft' ? `<button class="btn" id="kIssue">Issue to employee</button>` : ''}
+    ${ed && W.status === 'Issued to employee' ? `<button class="btn" id="kResp">Response received</button>` : ''}
+    ${ed && W.status === 'Response received' ? `<button class="btn" id="kHR">Submit to HR</button>` : ''}
+    ${adm && ['Response received', 'Submitted to HR', 'Issued to employee'].includes(W.status) ? `<button class="btn" id="kDecide">Record decision</button>` : ''}
+    ${ed && W.status === 'Decided' ? `<button class="btn" id="kFile">Mark filed</button>` : ''}
+    ${adm && ['Decided', 'Filed'].includes(W.status) ? `<button class="btn" id="kReopen">${t('Reopen')}</button>` : ''}
+    <button class="btn" id="kPrint">⎙ ${t('Print')} form</button><span class="sp"></span>${adm ? `<button class="btn d" id="kDel">${t('Delete')}</button>` : ''}</div>`;
+  bindInputs($('#main'));
+  $('#main').querySelectorAll('.ctype').forEach(cb => cb.onchange = () => { W.types = [...$('#main').querySelectorAll('.ctype:checked')].map(x => x.value); DIRTY = true; });
+  $('#main').querySelectorAll('input[name=dec]').forEach(r => r.onchange = () => { W.decision = r.value; DIRTY = true; });
+  $('#main').querySelectorAll('[data-addrow]').forEach(b => b.onclick = () => { (W[b.dataset.addrow] = W[b.dataset.addrow] || []).push(''); DIRTY = true; const d = DIRTY; VIEWS.case(id); DIRTY = d; });
+  const rl = $('#reload'); if (rl) rl.onclick = e => { e.preventDefault(); DIRTY = false; W = null; render(); };
+  const check = to => {
+    const c = W;
+    if (to === 'Issued to employee') { if (!(c.types || []).length) return 'Tick at least one type of issue.'; if (att ? !(c.attDetails || []).some(Boolean) : !c.facts) return att ? 'Fill in the attendance details.' : 'Fill in the facts of incident.'; if (!att && !(c.questions || []).some(Boolean)) return 'Write at least one question under Explanation required.'; if (!c.incidentDate) return 'Fill in the date of incident.'; }
+    if (to === 'Response received' && !c.response && !c.refused) return 'Type the employee\'s response, or tick "Employee refused to complete".';
+    if (to === 'Response received' && c.refused && !c.witness) return 'A witness name is needed when the employee refused.';
+    if (to === 'Decided') { if (!c.decision && !(c.suspend || {}).on) return 'Choose the company decision.'; if ((c.suspend || {}).on && (!c.suspend.days || !c.suspend.from)) return 'Suspension needs the number of days AND the effective date.'; if ((c.meal || {}).on && (!c.meal.days || !c.meal.from)) return 'Free meal suspension needs days and effective date.'; if (!c.decisionDate) return 'Fill in the decision date.'; if (!c.approvedBy) return 'Fill in Approved by.'; }
+    if (to === 'Filed') { const a = c.ack || {}; if (!a.date && !(a.refused && a.witness)) return 'Record the employee acknowledgement date, or "refused to sign" with a witness.'; if (!(c.hr || {}).name) return 'HR personnel must sign the HR record.'; }
+    return '';
+  };
+  const act = async to => {
+    if (to) { const bad = check(to); if (bad) { toast(bad, true); return; } }
+    const data = clone(W); if (to) data.status = to;
+    if (to === 'Response received' && !data.responseDate) data.responseDate = todayISO();
+    try { await save('capa', id, doc.dept, data, W._base); DIRTY = false; W = null; toast(to ? 'Status: ' + to : 'Saved'); render(); } catch (e) { toast(errMsg(e), true); }
+  };
+  const b = x => $('#' + x);
+  b('kSave') && (b('kSave').onclick = () => act(null));
+  b('kIssue') && (b('kIssue').onclick = () => act('Issued to employee'));
+  b('kResp') && (b('kResp').onclick = () => act('Response received'));
+  b('kHR') && (b('kHR').onclick = () => act('Submitted to HR'));
+  b('kDecide') && (b('kDecide').onclick = () => act('Decided'));
+  b('kFile') && (b('kFile').onclick = () => act('Filed'));
+  b('kReopen') && (b('kReopen').onclick = () => act('Submitted to HR'));
+  b('kPrint').onclick = () => printCase(W, doc);
+  b('kDel') && (b('kDel').onclick = async () => { if (!confirm('Delete this case permanently?')) return; try { await del('capa', id); DIRTY = false; W = null; go('#/capa'); } catch (e) { toast(errMsg(e), true); } });
+};
+function printCase(c, doc) {
+  const att = c.formType === 'Attendance'; const TYPES = att ? ATT_TYPES : MIS_TYPES;
+  const bx = on => on ? '☒' : '☐';
+  const blank = v => v ? esc(v) : '&nbsp;';
+  const ack = c.ack || {}, hr = c.hr || {}, sp = c.suspend || {}, ml = c.meal || {};
+  const title = att ? 'BORANG PENGURUSAN TATATERTIB (ISU KEHADIRAN)<br>EMPLOYEE DISCIPLINARY MANAGEMENT FORM (ATTENDANCE ISSUE)' : 'BORANG PENGURUSAN TATATERTIB<br>EMPLOYEE DISCIPLINARY MANAGEMENT FORM';
+  const decisionRow = ([en, bm]) => `${bx(c.decision === en)} ${bm} / ${en}`;
+  outputDoc(`<style>.hd td{border:1px solid #999}.sec{background:#ece4f8;font-weight:700}.box{height:70px}</style>
+  <table class="hd"><tr><td style="width:58%"><b>GFB FOOD SDN. BHD.</b><br><b>${title}</b></td><td><b>Rev2607</b><br>Ref: <b>${esc(c.no || 'GFB/HR/EMP/__/____')}</b><br>Date: ${dmy(c.issueDate)}</td></tr></table>
+  <table><tr><td class="sec" colspan="2">BUTIRAN PEKERJA / EMPLOYEE DETAILS</td></tr>
+    <tr><td style="width:35%">Nama Pekerja / Employee Name</td><td>${blank(c.staffName)}</td></tr><tr><td>No. K/P / IC No. / Passport No.</td><td>&nbsp;</td></tr>
+    <tr><td>ID Pekerja / Staff ID</td><td>${blank(c.staffCode)}</td></tr><tr><td>Jawatan / Position</td><td>${blank(c.position)}</td></tr><tr><td>Stesen Kerja / Work Station</td><td>${blank(c.workStation)}</td></tr></table>
+  <table><tr><td class="sec" colspan="2">BUTIRAN KES${att ? ' / ISU KETIDAKHADIRAN' : ''} / CASE DETAILS${att ? ' / ATTENDANCE ISSUE' : ''}</td></tr>
+    <tr><td style="width:35%">Tarikh Kejadian / Date of Incident</td><td>${dmy(c.incidentDate)}</td></tr>
+    <tr><td colspan="2"><b>${att ? 'JENIS ISU KETIDAKHADIRAN / TYPE OF ATTENDANCE ISSUE' : 'JENIS ISU / TYPE OF ISSUE'}</b><br>${TYPES.map(([en, bm]) => `<span style="display:inline-block;width:49%">${bx((c.types || []).includes(en))} ${bm} / ${en}${en === 'Others' && c.typeOther ? ': ' + esc(c.typeOther) : ''}</span>`).join('')}</td></tr></table>
+  ${att ? `<table><tr><td class="sec">CATATAN TAMBAHAN / BUKTI SOKONGAN / ADDITIONAL NOTES / SUPPORTING EVIDENCE</td></tr>
+    <tr><td><b>1. Butiran Ketidakhadiran / Attendance Details</b> <span style="font-size:10px">(date, day and reason given for each incident)</span><br>${(c.attDetails || []).map((v, i) => `${String.fromCharCode(97 + i)}) ${esc(v)}`).join('<br>')}</td></tr>
+    <tr><td><b>2. Dasar / Prosedur Berkaitan / Relevant Policy / Procedure</b><br>${esc(c.policy).replace(/\n/g, '<br>')}</td></tr>
+    <tr><td><b>3. Bukti / Dokumen Sokongan / Supporting Documents</b><br>${esc(c.documents || 'None').replace(/\n/g, '<br>')}</td></tr></table>`
+  : `<table><tr><td class="sec">HURAIAN KEJADIAN / INCIDENT DESCRIPTION</td></tr>
+    <tr><td><b>1. Fakta Kejadian / Facts of Incident</b><br>${esc(c.facts).replace(/\n/g, '<br>')}</td></tr>
+    <tr><td><b>2. Akibat / Consequences</b><br>${esc(c.consequences).replace(/\n/g, '<br>')}</td></tr>
+    <tr><td><b>3. Penjelasan Diperlukan / Explanation Required</b><br>3.1 Sila berikan penjelasan bertulis berhubung dengan perkara berikut: / Please provide a written explanation on the following:<br>${(c.questions || []).map((v, i) => `(${String.fromCharCode(97 + i)}) ${esc(v)}`).join('<br>')}</td></tr></table>`}
+  <table><tr><td class="sec">MAKLUM BALAS / PENJELASAN PEKERJA / EMPLOYEE RESPONSE / EXPLANATION ${c.responseDue ? '<span style="font-weight:400">(please respond by ' + dmy(c.responseDue) + ')</span>' : ''}</td></tr><tr><td class="box" style="height:110px">${c.refused ? 'Employee refused to complete. Witness: ' + esc(c.witness) : esc(c.response).replace(/\n/g, '<br>')}</td></tr></table>
+  <table><tr><td class="sec" colspan="2">KEPUTUSAN SYARIKAT / COMPANY DECISION</td></tr>
+    <tr><td style="width:50%">${decisionRow(DECISION_OPTS[0])}<br>${decisionRow(DECISION_OPTS[1])}</td><td>${bx(String(c.decision).startsWith('Verbal'))} Amaran Lisan / Verbal Warning${String(c.decision).startsWith('Verbal') ? ' (' + esc(c.decision.slice(-1)) + ')' : ''}<br>${bx(String(c.decision).startsWith('Written'))} Amaran Bertulis / Written Warning${String(c.decision).startsWith('Written') ? ' (' + esc(c.decision.slice(-1)) + ')' : ''}</td></tr>
+    <tr><td colspan="2">${bx(sp.on)} Penggantungan kerja tanpa gaji selama / Suspension without pay for <u>&nbsp;${esc(sp.days || '____')}&nbsp;</u> hari/day(s), berkuatkuasa/effective <u>&nbsp;${sp.from ? dmy(sp.from) : '__________'}&nbsp;</u><br>
+      ${bx(ml.on)} Kemudahan Makanan Percuma Digantungkan Selama / Free Meal Suspended for <u>&nbsp;${esc(ml.days || '____')}&nbsp;</u> hari/day(s), berkuatkuasa/effective <u>&nbsp;${ml.from ? dmy(ml.from) : '__________'}&nbsp;</u></td></tr>
+    ${att ? `<tr><td colspan="2"><b>CATATAN PENGURUS / PENOLONG PENGURUS / MANAGER'S / ASSISTANT MANAGER'S NOTES</b><br>${esc(c.managerNotes).replace(/\n/g, '<br>') || '&nbsp;'}</td></tr>` : (c.managerNotes ? `<tr><td colspan="2"><b>Notes</b><br>${esc(c.managerNotes)}</td></tr>` : '')}
+    <tr><td>Tarikh Keputusan / Decision Date: ${dmy(c.decisionDate)}</td><td>Diluluskan oleh / Approved by: ${blank(c.approvedBy)} ${c.approvedDate ? '(' + dmy(c.approvedDate) + ')' : ''}<br><br>Signature:</td></tr></table>
+  <table><tr><td class="sec" colspan="2">PENGESAHAN PEKERJA / EMPLOYEE ACKNOWLEDGEMENT</td></tr>
+    <tr><td colspan="2" style="font-size:10.5px">Saya dengan ini mengesahkan bahawa saya telah membaca dan memahami keputusan serta tindakan tatatertib yang diambil terhadap saya.<br>I hereby confirm that I have read and understood the decision and disciplinary action taken against me.</td></tr>
+    <tr><td style="width:50%">Nama Pekerja / Employee Name: ${blank(ack.name)}<br>Tarikh / Date: ${dmy(ack.date)}</td><td>Signature:${ack.refused ? ' <b>Employee refused to sign</b> · Witness: ' + esc(ack.witness) : ''}<br><br></td></tr></table>
+  <table><tr><td class="sec" colspan="2">REKOD HR / HR RECORD</td></tr>
+    <tr><td colspan="2" style="font-size:10.5px">Saya mengesahkan bahawa tindakan tatatertib ini telah disemak, disiasat, dan tindakan yang diambil adalah selaras dengan dasar serta garis panduan syarikat.<br>I confirm that this disciplinary action has been reviewed, investigated, and the action taken is in accordance with the company's policies and guidelines.</td></tr>
+    <tr><td style="width:50%">HR Personnel: ${blank(hr.name)}<br>Tarikh / Date: ${dmy(hr.date)}</td><td>Signature:<br><br></td></tr></table>
+  <div style="font-size:9.5px;color:#666">Original to HR (personal file) · one copy to employee · contains personal data (PDPA) – do not email or share without HR approval.</div>`, (c.no || 'Show cause') + ' ' + c.staffName);
 }
 
 /* =================================================================== warnings (from CAPA) */
 let WF = {dept: '', q: '', year: ''};
 VIEWS.warnings = function () {
-  const all = Object.entries(S.docs.capa).filter(([, d]) => isWarning(d.data.decision)).map(([id, d]) => ({id, dept: d.dept, ...d.data}));
+  const all = Object.entries(S.docs.capa).filter(([, d]) => isWarning(d.data.decision)).map(([id, d]) => wv({id, dept: d.dept, ...d.data}));
   const years = [...new Set(all.map(w => (w.warnDate || w.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
   const list = all.filter(w => (!WF.dept || w.dept === WF.dept) && (!WF.year || (w.warnDate || w.date || '').startsWith(WF.year)) && (!WF.q || ((w.staffName || '') + ' ' + (w.staffCode || '')).toLowerCase().includes(WF.q.toLowerCase())))
     .sort((a, b) => (b.warnDate || b.date || '').localeCompare(a.warnDate || a.date || ''));
@@ -901,24 +1025,24 @@ VIEWS.warnings = function () {
     return {code, name: last.staffName || staffName(code), dept: last.dept, verbal: ws.filter(w => w.decision.startsWith('Verbal')).length, written: ws.filter(w => w.decision.startsWith('Written')).length, last, highest: WARN_LEVELS[Math.max(...ws.map(w => WARN_LEVELS.indexOf(w.decision)))]}; })
     .sort((a, b) => WARN_LEVELS.indexOf(b.highest) - WARN_LEVELS.indexOf(a.highest) || a.name.localeCompare(b.name));
   const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
-  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Warnings')}</h2><div class="sub">Staff warning record · filled automatically from CAPA when the decision is a verbal or written warning</div></div>
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Warnings')}</h2><div class="sub">Staff warning record · filled automatically from Show Cause cases when HR's decision is a verbal or written warning</div></div>
     <div class="row"><button class="btn" id="wPrint">${t('Print')}</button><button class="btn" id="wCsv">${t('Export CSV')}</button></div></div>
-    <div class="info">To record a warning: open the CAPA (or create one) → choose <b>Staff involved</b> → set <b>Decision</b> to the warning level → fill in issued by / letter ref → Save. Warnings stay separate from the annual appraisal score.</div>
+    <div class="info">Warnings come from <b>Show Cause</b>: HR records the company decision (Verbal Warning 1–2, Written Warning 1–3) on the case. An informal "Warning (Peringatan)" is not placed on the personal file, so it is not listed here. Warnings stay separate from the annual appraisal score.</div>
     <div class="card"><div class="row" style="margin-bottom:12px">
       <select class="in" style="width:auto" id="wD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d.code)}" ${WF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
       <select class="in" style="width:auto" id="wY"><option value="">All years</option>${years.map(y => `<option ${WF.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <input class="in" style="max-width:220px" id="wQ" placeholder="${t('Search')} staff…" value="${esc(WF.q)}"><span class="sp"></span><span class="small muted">${list.length} warnings · ${sum.length} staff</span></div>
     <h3>Summary by staff</h3><div class="tbl-wrap" style="margin-bottom:16px"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>${t('Department')}</th><th class="n">Verbal</th><th class="n">Written</th><th>Highest level</th><th>Latest</th><th>Next level by sequence</th></tr></thead><tbody>
     ${sum.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(deptName(x.dept))}</td><td class="n">${x.verbal}</td><td class="n">${x.written}</td><td>${warnChip(x.highest)}</td><td>${dmy(x.last.warnDate || x.last.date)}</td><td>${esc(nextWarning(x.code))}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No warnings recorded.</td></tr>'}</tbody></table></div>
-    <h3>All warnings</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>ID</th><th>${t('Name')}</th><th>${t('Department')}</th><th>Level</th><th>Reason (CAPA)</th><th>CAPA no</th><th>Issued by</th><th>Letter ref</th><th>Acknowledged</th></tr></thead><tbody>
-    ${list.map(w => `<tr class="click" data-capaid="${esc(w.id)}"><td>${dmy(w.warnDate || w.date)}</td><td>${esc(w.staffCode)}</td><td>${esc(w.staffName)}</td><td>${esc(deptName(w.dept))}</td><td>${warnChip(w.decision)}</td><td>${esc((w.desc || '').slice(0, 70))}</td><td>${esc(w.no)}</td><td>${esc(w.issuedBy)}</td><td>${esc(w.letterRef)}</td><td>${w.ackDate ? dmy(w.ackDate) : '<span style="color:var(--amber)">pending</span>'}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No warnings recorded.</td></tr>'}</tbody></table></div></div>`;
+    <h3>All warnings</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>ID</th><th>${t('Name')}</th><th>${t('Department')}</th><th>Level</th><th>Reason</th><th>Ref no</th><th>Approved by</th><th>Suspension / meal</th><th>Acknowledged</th></tr></thead><tbody>
+    ${list.map(w => `<tr class="click" data-go="#/case/${esc(w.id)}"><td>${dmy(w.warnDate || w.date)}</td><td>${esc(w.staffCode)}</td><td>${esc(w.staffName)}</td><td>${esc(deptName(w.dept))}</td><td>${warnChip(w.decision)}</td><td>${esc((w.desc || '').slice(0, 70))}</td><td>${esc(w.no)}</td><td>${esc(w.issuedBy)}</td><td>${esc(w.extra)}</td><td>${w.ackDate ? dmy(w.ackDate) : '<span style="color:var(--amber)">pending</span>'}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No warnings recorded.</td></tr>'}</tbody></table></div></div>`;
   $('#wD').onchange = e => { WF.dept = e.target.value; render(); };
   $('#wY').onchange = e => { WF.year = e.target.value; render(); };
   $('#wQ').oninput = e => { WF.q = e.target.value; clearTimeout(WF._t); WF._t = setTimeout(() => { render(); const q = $('#wQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
-  document.querySelectorAll('[data-capaid]').forEach(r => r.onclick = () => openCapaForm(r.dataset.capaid));
-  $('#wCsv').onclick = () => downloadCSV('staff-warnings.csv', [['Warning date', 'Employee ID', 'Staff', 'Department', 'Level', 'Reason', 'CAPA no', 'Root cause', 'Corrective action', 'Issued by', 'Letter ref', 'Staff acknowledged on'], ...list.map(w => [dmy(w.warnDate || w.date), w.staffCode, w.staffName, deptName(w.dept), w.decision, w.desc, w.no, w.rootCause, w.corrective, w.issuedBy, w.letterRef, dmy(w.ackDate)])]);
+  bindGo();
+  $('#wCsv').onclick = () => downloadCSV('staff-warnings.csv', [['Decision date', 'Employee ID', 'Staff', 'Department', 'Level', 'Reason', 'Ref no', 'Approved by', 'Suspension / free meal', 'Staff acknowledged'], ...list.map(w => [dmy(w.warnDate), w.staffCode, w.staffName, deptName(w.dept), w.decision, w.desc, w.no, w.issuedBy, w.extra, dmy(w.ackDate)])]);
   $('#wPrint').onclick = () => outputDoc(letterhead('STAFF WARNING RECORD', (WF.dept ? deptName(WF.dept) : 'All departments') + (WF.year ? ' · ' + WF.year : '') + ' · printed ' + dmy(todayISO())) +
-    `<table><tr><th>Date</th><th>ID</th><th>Staff</th><th>Department</th><th>Level</th><th>Reason</th><th>CAPA no</th><th>Issued by</th><th>Letter ref</th><th>Acknowledged</th></tr>${list.map(w => `<tr><td>${dmy(w.warnDate || w.date)}</td><td>${esc(w.staffCode)}</td><td>${esc(w.staffName)}</td><td>${esc(deptName(w.dept))}</td><td>${esc(w.decision)}</td><td>${esc(w.desc)}</td><td>${esc(w.no)}</td><td>${esc(w.issuedBy)}</td><td>${esc(w.letterRef)}</td><td>${dmy(w.ackDate)}</td></tr>`).join('')}</table>
+    `<table><tr><th>Date</th><th>ID</th><th>Staff</th><th>Department</th><th>Level</th><th>Reason</th><th>Ref no</th><th>Approved by</th><th>Suspension / meal</th><th>Acknowledged</th></tr>${list.map(w => `<tr><td>${dmy(w.warnDate)}</td><td>${esc(w.staffCode)}</td><td>${esc(w.staffName)}</td><td>${esc(deptName(w.dept))}</td><td>${esc(w.decision)}</td><td>${esc(w.desc)}</td><td>${esc(w.no)}</td><td>${esc(w.issuedBy)}</td><td>${esc(w.extra)}</td><td>${dmy(w.ackDate)}</td></tr>`).join('')}</table>
     <table class="sig"><tr><td>Prepared by (HR)<br><br><br>Name / Date:</td><td>Reviewed by<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, 'Staff warning record');
 };
 
@@ -929,7 +1053,7 @@ const REPORTS = [
   ['sc-month', 'Scorecard – monthly summary (all departments)', 'month'],
   ['sc-forms', 'Scorecard – all full scorecards for a month (batch print)', 'month'],
   ['sc-year', 'Scorecard – yearly incentive report', 'year'],
-  ['capa', 'CAPA – monthly / yearly report', 'period'],
+  ['capa', 'Show cause – monthly / yearly report', 'period'],
   ['warn', 'Staff warnings – monthly / yearly report', 'period'],
   ['staff', 'Staff list', 'none']];
 let RP = {type: 'appr-summary', year: null, month: null, dept: '', status: '', from: '', to: ''};
@@ -990,17 +1114,19 @@ function buildReport() {
   }
   const period = `${RP.from ? monthName(RP.from) : 'start'} to ${RP.to ? monthName(RP.to) : 'now'}`;
   if (RP.type === 'capa') {
-    const list = Object.values(S.docs.capa).map(d => ({dept: d.dept, ...d.data})).filter(c => deptOK(c.dept) && inPeriod(c.date, RP.from, RP.to) && (!RP.status || c.status === RP.status || (RP.status === 'Overdue' && capaOverdue(c))))
-      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    const cnt = (f) => list.filter(f).length;
-    const html = `<h4>Summary</h4><table><tr><th>Total</th><th>Open</th><th>In progress</th><th>Closed</th><th>Overdue</th><th>With staff warning</th></tr><tr><td class="c">${list.length}</td><td class="c">${cnt(c => c.status === 'Open')}</td><td class="c">${cnt(c => c.status === 'In progress')}</td><td class="c">${cnt(c => c.status === 'Closed')}</td><td class="c">${cnt(capaOverdue)}</td><td class="c">${cnt(c => isWarning(c.decision))}</td></tr></table>
-      <h4>CAPA list</h4><table><tr><th>No</th><th>Date</th><th>Dept</th><th>Source</th><th>Non-conformance</th><th>Root cause</th><th>Corrective action</th><th>Staff</th><th>Decision</th><th>Owner</th><th>Due</th><th>Status</th></tr>
-      ${list.map(c => `<tr><td>${esc(c.no)}</td><td>${dmy(c.date)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.source)}</td><td>${esc(c.desc)}</td><td>${esc(c.rootCause)}</td><td>${esc(c.corrective)}</td><td>${esc(c.staffName)}</td><td>${esc(c.decision)}</td><td>${esc(c.owner)}</td><td>${dmy(c.due)}</td><td>${capaOverdue(c) ? 'Overdue' : esc(c.status)}</td></tr>`).join('') || '<tr><td colspan="12">No CAPA in this period.</td></tr>'}</table>`;
-    return {title: 'CAPA REPORT', sub: `${deptLabel} · ${period}`, html, landscape: true,
-      csv: [['No', 'Date', 'Department', 'Source', 'Non-conformance', 'Severity', 'Root cause', 'Corrective action', 'Preventive action', 'Staff', 'Decision', 'Owner', 'Due', 'Status', 'Closed on'], ...list.map(c => [c.no, dmy(c.date), deptName(c.dept), c.source, c.desc, c.severity, c.rootCause, c.corrective, c.preventive, c.staffName, c.decision, c.owner, dmy(c.due), c.status, dmy(c.closedDate)])]};
+    const list = Object.values(S.docs.capa).map(d => ({dept: d.dept, ...d.data})).filter(c => deptOK(c.dept) && inPeriod(c.incidentDate || c.issueDate, RP.from, RP.to) && (!RP.status || c.status === RP.status || (RP.status === 'Overdue' && caseOverdue(c))))
+      .sort((a, b) => (a.incidentDate || '').localeCompare(b.incidentDate || ''));
+    const cnt = f => list.filter(f).length;
+    const decs = [...DECISION_OPTS.map(x => x[0])];
+    const html = `<h4>Summary</h4><table><tr><th>Total</th><th>MisConduct</th><th>Attendance Issue</th>${CASE_STATUS.map(x => `<th>${x}</th>`).join('')}<th>Response overdue</th></tr><tr><td class="c">${list.length}</td><td class="c">${cnt(c => c.formType !== 'Attendance')}</td><td class="c">${cnt(c => c.formType === 'Attendance')}</td>${CASE_STATUS.map(x => `<td class="c">${cnt(c => (c.status || 'Draft') === x)}</td>`).join('')}<td class="c">${cnt(caseOverdue)}</td></tr></table>
+      <h4>Decisions</h4><table><tr>${decs.map(x => `<th class="c">${x}</th>`).join('')}<th class="c">Suspension without pay</th><th class="c">Free meal suspended</th></tr><tr>${decs.map(x => `<td class="c">${cnt(c => c.decision === x)}</td>`).join('')}<td class="c">${cnt(c => (c.suspend || {}).on)}</td><td class="c">${cnt(c => (c.meal || {}).on)}</td></tr></table>
+      <h4>Cases</h4><table><tr><th>Ref no</th><th>Incident</th><th>Dept</th><th>Staff</th><th>Form</th><th>Type of issue / details</th><th>Status</th><th>Decision</th><th>Decision date</th></tr>
+      ${list.map(c => `<tr><td>${esc(c.no)}</td><td>${dmy(c.incidentDate)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(formLabel(c.formType))}</td><td>${esc(caseSummary(c))}</td><td>${caseOverdue(c) ? 'Response overdue' : esc(c.status)}</td><td>${esc(c.decision)}${caseSuspension(c) ? '<br>' + esc(caseSuspension(c)) : ''}</td><td>${dmy(c.decisionDate)}</td></tr>`).join('') || '<tr><td colspan="9">No cases in this period.</td></tr>'}</table>`;
+    return {title: 'SHOW CAUSE / DISCIPLINARY REPORT', sub: `${deptLabel} · ${period}`, html, landscape: true,
+      csv: [['Ref no', 'Incident', 'Department', 'Employee ID', 'Staff', 'Form', 'Type / details', 'Status', 'Decision', 'Suspension / free meal', 'Decision date', 'Approved by'], ...list.map(c => [c.no, dmy(c.incidentDate), deptName(c.dept), c.staffCode, c.staffName, formLabel(c.formType), caseSummary(c), c.status, c.decision, caseSuspension(c), dmy(c.decisionDate), c.approvedBy])]};
   }
   if (RP.type === 'warn') {
-    const list = Object.values(S.docs.capa).map(d => ({dept: d.dept, ...d.data})).filter(w => isWarning(w.decision) && deptOK(w.dept) && inPeriod(w.warnDate || w.date, RP.from, RP.to))
+    const list = Object.values(S.docs.capa).map(d => wv({dept: d.dept, ...d.data})).filter(w => isWarning(w.decision) && deptOK(w.dept) && inPeriod(w.warnDate, RP.from, RP.to))
       .sort((a, b) => (a.warnDate || a.date || '').localeCompare(b.warnDate || b.date || ''));
     const html = `<h4>Summary by level</h4><table><tr>${WARN_LEVELS.map(l => `<th class="c">${l}</th>`).join('')}<th class="c">Total</th></tr><tr>${WARN_LEVELS.map(l => `<td class="c">${list.filter(w => w.decision === l).length}</td>`).join('')}<td class="c">${list.length}</td></tr></table>
       <h4>Warnings</h4><table><tr><th>Date</th><th>ID</th><th>Staff</th><th>Department</th><th>Level</th><th>Reason</th><th>CAPA no</th><th>Issued by</th><th>Letter ref</th><th>Acknowledged</th></tr>
@@ -1023,7 +1149,7 @@ VIEWS.reports = function () {
   if (!RP.from) { RP.from = thisYear + '-01'; RP.to = todayISO().slice(0, 7); }
   const kind = (REPORTS.find(r => r[0] === RP.type) || REPORTS[0])[2];
   const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
-  const statusOpts = RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', 'Open', 'In progress', 'Closed', 'Overdue'] : null;
+  const statusOpts = RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', ...CASE_STATUS, 'Overdue'] : null;
   const r = buildReport();
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Reports')}</h2><div class="sub">Print or export monthly and yearly reports, or print a whole batch of individual forms at once</div></div></div>
   <div class="card"><div class="grid g4" style="align-items:end">
@@ -1072,7 +1198,7 @@ function staffForm(code) {
   modal(`<h3>${doc ? esc(s.name) : t('Add staff')}</h3>
     <div class="grid g2"><label class="f"><span>Employee ID</span><input class="in" name="code" value="${esc(s.code)}" ${doc ? 'readonly' : ''} placeholder="GFBX00"></label><label class="f"><span>Short name (scorecard column)</span><input class="in" name="short" value="${esc(s.short)}"></label></div>
     <label class="f"><span>Full name</span><input class="in" name="name" value="${esc(s.name)}"></label>
-    <div class="grid g2"><label class="f"><span>${t('Position')}</span><input class="in" name="position" value="${esc(s.position)}"></label><label class="f"><span>Immediate superior</span><input class="in" name="superior" value="${esc(s.superior)}"></label></div>
+    <div class="grid g2"><label class="f"><span>${t('Position')}</span><input class="in" name="position" value="${esc(s.position)}"></label><label class="f"><span>Immediate superior</span><select class="in" name="superior"><option value="">— choose —</option>${(() => { const opts = staffList().filter(x => x.active !== false && x.code !== s.code).sort((a, b) => ((b.grade === 'Managerial' || b.grade === 'Executive') - (a.grade === 'Managerial' || a.grade === 'Executive')) || a.name.localeCompare(b.name)); const cur = (s.superior || '').trim(); const match = opts.find(x => x.name.toUpperCase() === cur.toUpperCase()); return (cur && !match ? `<option selected value="${esc(cur)}">${esc(cur)} (current, not in staff list)</option>` : '') + opts.map(x => `<option value="${esc(x.name)}" ${match && match.code === x.code ? 'selected' : ''}>${esc(x.name)} – ${esc(x.position || x.grade || '')} (${esc(x.dept)})</option>`).join(''); })()}</select></label></div>
     <div class="grid g2"><label class="f"><span>Grade (HR Infotech designation)</span><select class="in" name="grade">${['', 'Operator', 'Officer', 'Executive', 'Managerial'].map(g => `<option ${s.grade === g ? 'selected' : ''} value="${g}">${g || '—'}</option>`).join('')}</select></label><label class="f"><span>Join date</span><input class="in" type="date" name="joinDate" value="${esc(s.joinDate)}"></label></div>
     <div class="grid g2"><label class="f"><span>Home department (scorecard)</span>${dsel('dept', s.dept)}</label><label class="f"><span>Appraised under (who can see the appraisal)</span>${dsel('apprGroup', s.apprGroup || s.dept)}</label></div>
     <div class="grid g2"><label class="f"><span>Performance record</span><select class="in" name="scorecard" ${s.grade === 'Managerial' ? 'disabled' : ''}><option value="no" ${!s.scorecard || s.grade === 'Managerial' ? 'selected' : ''}>Yearly appraisal only</option><option value="yes" ${s.scorecard && s.grade !== 'Managerial' ? 'selected' : ''}>Monthly scorecard + yearly appraisal</option></select>${s.grade === 'Managerial' ? '<span class="small muted">Managerial: yearly only</span>' : ''}</label>
