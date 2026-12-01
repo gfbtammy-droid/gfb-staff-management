@@ -114,6 +114,7 @@ table.t tfoot td{font-weight:700;background:#f7f3fd;border-top:1px solid var(--l
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .loading{padding:60px;text-align:center;color:var(--ink2)}
 .rp-prev table{border-collapse:collapse;width:100%;margin-bottom:12px;font-size:12px}.rp-prev td,.rp-prev th{border:1px solid #e3dcef;padding:4px 6px;text-align:left}.rp-prev th{background:#f3eefb}.rp-prev .n{text-align:right}.rp-prev .c{text-align:center}.rp-prev h4{margin:10px 0 6px;color:#5a3f8c}
+table.t th.sortable{cursor:pointer;user-select:none}table.t th.sortable:hover{color:var(--brand)}table.t th.sortable::after{content:' ↕';color:#c3b7da;font-size:11px}table.t th[data-sortdir=asc]::after{content:' ▲';color:var(--brand)}table.t th[data-sortdir=desc]::after{content:' ▼';color:var(--brand)}
 @media (max-width:900px){
   #app{grid-template-columns:1fr}
   #side{position:fixed;left:0;top:0;bottom:0;width:240px;transform:translateX(-100%);transition:.2s;z-index:40}
@@ -341,6 +342,49 @@ function render() {
 function modal(html, onReady) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hide'); onReady && onReady($('#modalBox')); }
 function closeModal() { $('#modal').classList.add('hide'); $('#modalBox').innerHTML = ''; }
 $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
+
+
+/* =================================================================== sortable list tables */
+// Click a heading to sort; click again to reverse. Works on any list table (no row-spans, no input boxes).
+const SORT = {};   // remembered per screen + table position, so the order survives filtering and refresh
+function sortVal(td) {
+  const t = (td ? td.innerText : '').trim();
+  if (!t || t === '–') return {e: 1};
+  let m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/); if (m) return {n: +(m[3] + m[2] + m[1])};
+  m = t.match(/^(?:RM\s*)?(-?[\d,]+(?:\.\d+)?)\s*%?$/); if (m) return {n: parseFloat(m[1].replace(/,/g, ''))};
+  m = t.match(/^(-?[\d,]+(?:\.\d+)?)\s*\/\s*[\d.]+$/); if (m) return {n: parseFloat(m[1].replace(/,/g, ''))};
+  return {s: t.toLowerCase()};
+}
+function sortTable(tbl, col, dir) {
+  const tb = tbl.tBodies[0]; if (!tb) return;
+  const rows = [...tb.rows].filter(r => r.cells.length > 1);
+  const keep = [...tb.rows].filter(r => r.cells.length <= 1);
+  rows.sort((a, b) => {
+    const x = sortVal(a.cells[col]), y = sortVal(b.cells[col]);
+    if (x.e || y.e) return (x.e ? 1 : 0) - (y.e ? 1 : 0);          // blanks always last
+    const r = x.n !== undefined && y.n !== undefined ? x.n - y.n : String(x.s ?? x.n).localeCompare(String(y.s ?? y.n), 'en', {numeric: true});
+    return dir * r;
+  });
+  rows.forEach(r => tb.appendChild(r)); keep.forEach(r => tb.appendChild(r));
+  [...tbl.tHead.rows[0].cells].forEach((th, i) => th.dataset.sortdir = i === col ? (dir > 0 ? 'asc' : 'desc') : '');
+}
+function setupSort() {
+  const view = parseHash().v;
+  document.querySelectorAll('#main table.t').forEach((tbl, ti) => {
+    if (tbl.dataset.sortReady || !tbl.tHead || !tbl.tBodies[0]) return;
+    tbl.dataset.sortReady = '1';
+    if (tbl.querySelector('tbody [rowspan], tbody input, tbody select, tbody textarea') || tbl.tBodies[0].rows.length < 2) return;
+    const key = view + ':' + ti;
+    [...tbl.tHead.rows[0].cells].forEach((th, i) => {
+      if (!th.textContent.trim()) return;
+      th.classList.add('sortable');
+      th.title = 'Click to sort';
+      th.onclick = () => { const cur = SORT[key]; const dir = cur && cur.col === i ? -cur.dir : 1; SORT[key] = {col: i, dir}; sortTable(tbl, i, dir); };
+    });
+    if (SORT[key]) sortTable(tbl, SORT[key].col, SORT[key].dir);
+  });
+}
+new MutationObserver(() => requestAnimationFrame(setupSort)).observe(document.getElementById('main'), {childList: true, subtree: true});
 
 /* =================================================================== dashboard */
 VIEWS.dashboard = function () {
