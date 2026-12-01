@@ -1,0 +1,321 @@
+-- GFB Staff Performance (KPI) app - database setup
+-- Safe to run more than once (idempotent).
+-- Run in Supabase: SQL Editor > New query > paste > Run.
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------- users
+create table if not exists public.app_users (
+  uid          uuid primary key references auth.users(id) on delete cascade,
+  email        text,
+  display_name text,
+  role         text not null default 'Pending',
+  depts        text[] not null default '{}',
+  active       boolean not null default true,
+  created_at   timestamptz not null default now()
+);
+alter table public.app_users drop constraint if exists app_users_role_chk;
+alter table public.app_users add constraint app_users_role_chk
+  check (role in ('Admin','HOD','Viewer','Pending'));
+
+create or replace function public.app_role() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select case when active then role else 'Pending' end
+                   from app_users where uid = auth.uid()), 'Pending')
+$$;
+
+create or replace function public.app_depts() returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce((select depts from app_users where uid = auth.uid() and active), '{}')
+$$;
+
+-- new sign-in account -> app_users row; the very first account becomes Admin
+create or replace function public.on_auth_user_created() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into app_users(uid, email, display_name, role)
+  values (new.id, new.email, split_part(coalesce(new.email,''),'@',1),
+          case when exists (select 1 from app_users where role = 'Admin') then 'Pending' else 'Admin' end)
+  on conflict (uid) do nothing;
+  return new;
+end $$;
+drop trigger if exists trg_auth_user_created on auth.users;
+create trigger trg_auth_user_created after insert on auth.users
+  for each row execute function public.on_auth_user_created();
+
+-- ---------------------------------------------------------------- records
+create sequence if not exists public.docs_seq;
+create sequence if not exists public.capa_seq;
+
+create table if not exists public.docs (
+  coll       text not null,
+  id         text not null,
+  dept       text,
+  data       jsonb not null default '{}',
+  seq        bigint not null default nextval('public.docs_seq'),
+  updated_at timestamptz not null default now(),
+  updated_by uuid,
+  primary key (coll, id)
+);
+create index if not exists docs_seq_ix on public.docs(seq);
+drop index if exists docs_appraisal_uq;
+create unique index docs_appraisal_uq on public.docs ((data->>'staff'), (data->>'year')) where coll = 'appraisal';
+drop index if exists docs_scorecard_uq;
+create unique index docs_scorecard_uq on public.docs (dept, (data->>'month')) where coll = 'scorecard';
+drop index if exists docs_capa_no_uq;
+create unique index docs_capa_no_uq on public.docs ((data->>'no')) where coll = 'capa';
+
+create table if not exists public.tombstones (
+  coll       text not null,
+  id         text not null,
+  seq        bigint not null default nextval('public.docs_seq'),
+  deleted_at timestamptz not null default now(),
+  deleted_by uuid,
+  primary key (coll, id)
+);
+
+create table if not exists public.audit_log (
+  id      bigserial primary key,
+  at      timestamptz not null default now(),
+  uid     uuid,
+  email   text,
+  coll    text,
+  doc_id  text,
+  action  text,
+  before  jsonb,
+  after   jsonb
+);
+create index if not exists audit_log_at_ix on public.audit_log(at desc);
+
+create table if not exists public.access_log (
+  id     bigserial primary key,
+  at     timestamptz not null default now(),
+  uid    uuid,
+  email  text,
+  event  text,
+  device text
+);
+
+-- ---------------------------------------------------------------- row level security
+alter table public.app_users  enable row level security;
+alter table public.docs       enable row level security;
+alter table public.tombstones enable row level security;
+alter table public.audit_log  enable row level security;
+alter table public.access_log enable row level security;
+
+drop policy if exists app_users_read on public.app_users;
+create policy app_users_read on public.app_users for select to authenticated
+  using (uid = auth.uid() or public.app_role() = 'Admin');
+
+drop policy if exists docs_read on public.docs;
+create policy docs_read on public.docs for select to authenticated
+  using (
+    public.app_role() = 'Admin'
+    or (public.app_role() in ('HOD','Viewer')
+        and (coll in ('config','dept') or dept = any(public.app_depts())))
+  );
+
+drop policy if exists tomb_read on public.tombstones;
+create policy tomb_read on public.tombstones for select to authenticated
+  using (public.app_role() <> 'Pending');
+
+drop policy if exists audit_read on public.audit_log;
+create policy audit_read on public.audit_log for select to authenticated
+  using (public.app_role() = 'Admin');
+
+drop policy if exists access_read on public.access_log;
+create policy access_read on public.access_log for select to authenticated
+  using (public.app_role() = 'Admin');
+
+-- no direct insert/update/delete policies: every write goes through the functions below
+revoke insert, update, delete on public.docs, public.tombstones, public.audit_log, public.access_log, public.app_users from anon, authenticated;
+grant select on public.docs, public.tombstones, public.audit_log, public.access_log, public.app_users to authenticated;
+grant usage on sequence public.docs_seq to authenticated;
+
+-- ---------------------------------------------------------------- audit trigger
+create or replace function public.docs_audit() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if current_setting('app.skip_audit', true) = 'on' then return null; end if;
+  insert into audit_log(uid, email, coll, doc_id, action, before, after)
+  values (auth.uid(), (select email from app_users where uid = auth.uid()),
+          coalesce(new.coll, old.coll), coalesce(new.id, old.id), lower(tg_op),
+          case when tg_op <> 'INSERT' then old.data end,
+          case when tg_op <> 'DELETE' then new.data end);
+  return null;
+end $$;
+drop trigger if exists trg_docs_audit on public.docs;
+create trigger trg_docs_audit after insert or update or delete on public.docs
+  for each row execute function public.docs_audit();
+
+-- ---------------------------------------------------------------- read
+create or replace function public.get_changes(p_since bigint default 0)
+returns jsonb language plpgsql stable security invoker set search_path = public as $$
+declare r jsonb;
+begin
+  select jsonb_build_object(
+    'me', (select to_jsonb(u) from app_users u where u.uid = auth.uid()),
+    'docs', coalesce((select jsonb_agg(jsonb_build_object('coll',coll,'id',id,'dept',dept,'data',data,
+                                     'seq',seq,'updated_at',updated_at) order by seq)
+                      from docs where seq > p_since), '[]'),
+    'tomb', coalesce((select jsonb_agg(jsonb_build_object('coll',coll,'id',id,'seq',seq))
+                      from tombstones where seq > p_since), '[]'),
+    'max_seq', greatest(coalesce((select max(seq) from docs),0), coalesce((select max(seq) from tombstones),0))
+  ) into r;
+  return r;
+end $$;
+
+-- ---------------------------------------------------------------- write
+create or replace function public.save_doc(p_coll text, p_id text, p_dept text, p_data jsonb,
+                                           p_base timestamptz default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_role text := app_role();
+  v_depts text[] := app_depts();
+  v_old docs%rowtype;
+  v_data jsonb := p_data;
+  v_row docs%rowtype;
+begin
+  if v_role not in ('Admin','HOD') then
+    raise exception 'Tiada kebenaran menyimpan / You are not allowed to save records';
+  end if;
+  if p_coll not in ('staff','appraisal','scorecard','capa','dept','config') then
+    raise exception 'Jenis rekod tidak sah / Unknown record type: %', p_coll;
+  end if;
+  if p_coll in ('staff','dept','config') and v_role <> 'Admin' then
+    raise exception 'Hanya Admin boleh mengubah tetapan dan senarai staf / Only Admin can change settings and the staff list';
+  end if;
+  if p_coll in ('appraisal','scorecard','capa','staff') and coalesce(p_dept,'') = '' then
+    raise exception 'Jabatan diperlukan / Department is required';
+  end if;
+
+  select * into v_old from docs where coll = p_coll and id = p_id for update;
+
+  if v_role = 'HOD' then
+    if not (p_dept = any(v_depts)) then
+      raise exception 'Anda hanya boleh menyimpan rekod jabatan anda / You can only save records of your own department';
+    end if;
+    if found and not (v_old.dept = any(v_depts)) then
+      raise exception 'Anda hanya boleh menyimpan rekod jabatan anda / You can only save records of your own department';
+    end if;
+    if found and v_old.data->>'status' = 'Approved' then
+      raise exception 'Rekod ini telah diluluskan. Minta HR buka semula / This record is approved. Ask HR to reopen it';
+    end if;
+    if v_data->>'status' = 'Approved' then
+      raise exception 'Hanya Admin/HR boleh meluluskan / Only Admin (HR) can approve';
+    end if;
+  end if;
+
+  if found and p_base is not null and date_trunc('milliseconds', v_old.updated_at) <> date_trunc('milliseconds', p_base) then
+    raise exception 'CONFLICT: Rekod ini telah diubah oleh orang lain. Muat semula dan cuba lagi / Someone else changed this record. Reload and try again';
+  end if;
+
+  -- server-side running number for CAPA
+  if p_coll = 'capa' and coalesce(v_data->>'no','') = '' then
+    v_data := v_data || jsonb_build_object('no',
+      'CAPA-' || to_char(now() at time zone 'Asia/Kuala_Lumpur','YYMM') || '-' || lpad(nextval('capa_seq')::text, 4, '0'));
+  end if;
+  if p_coll = 'capa' and found then
+    v_data := v_data || jsonb_build_object('no', v_old.data->>'no');  -- number never changes
+  end if;
+
+  v_data := v_data || jsonb_build_object('updatedBy', (select coalesce(display_name,email) from app_users where uid = auth.uid()));
+
+  if found then
+    update docs set dept = p_dept, data = v_data, seq = nextval('docs_seq'), updated_at = clock_timestamp(), updated_by = auth.uid()
+     where coll = p_coll and id = p_id returning * into v_row;
+  else
+    insert into docs(coll, id, dept, data, updated_at, updated_by)
+    values (p_coll, p_id, p_dept, v_data, clock_timestamp(), auth.uid()) returning * into v_row;
+    delete from tombstones where coll = p_coll and id = p_id;
+  end if;
+  return jsonb_build_object('coll',v_row.coll,'id',v_row.id,'dept',v_row.dept,'data',v_row.data,'seq',v_row.seq,'updated_at',v_row.updated_at);
+exception
+  when unique_violation then
+    raise exception 'Rekod sama sudah wujud (staf+tahun atau jabatan+bulan) / A record for this staff+year or department+month already exists';
+end $$;
+
+create or replace function public.delete_doc(p_coll text, p_id text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if app_role() <> 'Admin' then
+    raise exception 'Hanya Admin boleh memadam / Only Admin can delete';
+  end if;
+  delete from docs where coll = p_coll and id = p_id;
+  insert into tombstones(coll, id, deleted_by) values (p_coll, p_id, auth.uid())
+  on conflict (coll, id) do update set seq = nextval('docs_seq'), deleted_at = now(), deleted_by = auth.uid();
+end $$;
+
+-- bulk import (Admin only). p_rows = [{coll,id,dept,data}, ...]; existing ids are skipped unless p_overwrite
+create or replace function public.import_docs(p_rows jsonb, p_overwrite boolean default false)
+returns int language plpgsql security definer set search_path = public as $$
+declare r jsonb; n int := 0;
+begin
+  if app_role() <> 'Admin' then raise exception 'Hanya Admin / Admin only'; end if;
+  perform set_config('app.skip_audit','on', true);
+  for r in select * from jsonb_array_elements(p_rows) loop
+    if r->>'coll' not in ('staff','appraisal','scorecard','capa','dept','config') then
+      raise exception 'Unknown record type %', r->>'coll';
+    end if;
+    if p_overwrite then
+      insert into docs(coll,id,dept,data,updated_by) values (r->>'coll', r->>'id', r->>'dept', r->'data', auth.uid())
+      on conflict (coll,id) do update set dept = excluded.dept, data = excluded.data, seq = nextval('docs_seq'), updated_at = now();
+    else
+      insert into docs(coll,id,dept,data,updated_by) values (r->>'coll', r->>'id', r->>'dept', r->'data', auth.uid())
+      on conflict do nothing;
+    end if;
+    n := n + 1;
+  end loop;
+  insert into audit_log(uid, email, coll, action, after)
+  values (auth.uid(), (select email from app_users where uid = auth.uid()), 'import', 'import', jsonb_build_object('rows', n));
+  return n;
+end $$;
+
+-- ---------------------------------------------------------------- user admin
+create or replace function public.set_user(p_uid uuid, p_role text, p_depts text[], p_name text, p_active boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if app_role() <> 'Admin' then raise exception 'Hanya Admin / Admin only'; end if;
+  if p_uid = auth.uid() and (p_role <> 'Admin' or not p_active) then
+    raise exception 'Anda tidak boleh membuang akses Admin anda sendiri / You cannot remove your own Admin access';
+  end if;
+  update app_users set role = p_role, depts = coalesce(p_depts,'{}'), display_name = nullif(trim(p_name),''), active = p_active
+   where uid = p_uid;
+  insert into audit_log(uid, email, coll, doc_id, action, after)
+  values (auth.uid(), (select email from app_users where uid = auth.uid()), 'user', p_uid::text, 'set_user',
+          jsonb_build_object('role',p_role,'depts',p_depts,'name',p_name,'active',p_active));
+end $$;
+
+create or replace function public.log_access(p_event text, p_device text)
+returns void language sql security definer set search_path = public as $$
+  insert into access_log(uid, email, event, device)
+  values (auth.uid(), (select email from app_users where uid = auth.uid()), left(p_event,40), left(p_device,200));
+$$;
+
+-- Admin lists (RLS still applies: only Admin rows come back)
+create or replace function public.admin_list(p_what text, p_limit int default 300)
+returns jsonb language plpgsql stable security invoker set search_path = public as $$
+begin
+  if p_what = 'users' then
+    return coalesce((select jsonb_agg(to_jsonb(u) order by u.email) from app_users u), '[]');
+  elsif p_what = 'audit' then
+    return coalesce((select jsonb_agg(to_jsonb(a) order by a.at desc) from (select * from audit_log order by at desc limit p_limit) a), '[]');
+  elsif p_what = 'access' then
+    return coalesce((select jsonb_agg(to_jsonb(a) order by a.at desc) from (select * from access_log order by at desc limit p_limit) a), '[]');
+  end if;
+  return '[]';
+end $$;
+revoke execute on function public.admin_list(text,int) from public, anon;
+grant execute on function public.admin_list(text,int) to authenticated;
+
+revoke execute on function public.save_doc(text,text,text,jsonb,timestamptz), public.delete_doc(text,text),
+  public.import_docs(jsonb,boolean), public.set_user(uuid,text,text[],text,boolean),
+  public.log_access(text,text), public.get_changes(bigint) from public, anon;
+grant execute on function public.save_doc(text,text,text,jsonb,timestamptz), public.delete_doc(text,text),
+  public.import_docs(jsonb,boolean), public.set_user(uuid,text,text[],text,boolean),
+  public.log_access(text,text), public.get_changes(bigint), public.app_role(), public.app_depts() to authenticated;
+
+-- trigger functions are never called directly
+revoke execute on function public.on_auth_user_created(), public.docs_audit() from public, anon, authenticated;
+revoke execute on function public.app_role(), public.app_depts() from public, anon;
+grant execute on function public.app_role(), public.app_depts() to authenticated;

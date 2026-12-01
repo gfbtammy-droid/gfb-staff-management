@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GFB Staff Performance</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --ink:#1f2a2c;--ink2:#56626a;--line:#e3ddd2;--bg:#f7f4ee;--card:#fff;--brand:#1d5c4d;--brand2:#2f7d69;--brandbg:#e6f0ec;
+  --amber:#b7791f;--amberbg:#fdf3dc;--red:#b42318;--redbg:#fde8e6;--green:#227a4b;--greenbg:#e3f4ea;--blue:#2457a5;--bluebg:#e6eefb;
+  --r:10px;--sh:0 1px 2px rgba(30,40,40,.06),0 2px 8px rgba(30,40,40,.05)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+a{color:var(--brand)}
+button{font:inherit;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+.hide{display:none!important}
+/* login */
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-card{background:var(--card);border-radius:16px;box-shadow:var(--sh);padding:32px;width:100%;max-width:380px}
+.login-card h1{font-size:20px;margin:12px 0 4px}
+.login-card p{color:var(--ink2);margin:0 0 20px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--brand)}
+.logo svg{flex:none}
+/* shell */
+#app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+#side{background:#18392f;color:#dfe9e4;padding:16px 10px;position:sticky;top:0;height:100vh;overflow:auto}
+#side .logo{color:#fff;padding:4px 8px 16px}
+#side nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:#cfe0d8;text-decoration:none;margin-bottom:2px}
+#side nav a:hover{background:rgba(255,255,255,.07)}
+#side nav a.on{background:#2f7d69;color:#fff}
+#side nav .sep{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#87a89b;margin:14px 10px 6px}
+#side .me{border-top:1px solid rgba(255,255,255,.12);margin-top:16px;padding:12px 10px 0;font-size:12.5px;color:#a9c2b7}
+#side .me b{color:#fff;display:block;font-size:13.5px}
+#side .me button{background:none;border:1px solid rgba(255,255,255,.25);color:#dfe9e4;border-radius:6px;padding:4px 10px;margin:8px 6px 0 0}
+#main{padding:22px 26px 60px;min-width:0}
+#topbar{display:none}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.ph h2{margin:0;font-size:22px}
+.ph .sub{color:var(--ink2);margin-top:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:16px}
+.card h3{margin:0 0 10px;font-size:15px}
+.card h3 small{font-weight:400;color:var(--ink2)}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--sh)}
+.stat .k{color:var(--ink2);font-size:12.5px}
+.stat .v{font-size:24px;font-weight:700;margin-top:2px}
+.stat .s{font-size:12.5px;color:var(--ink2)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:7px 12px;white-space:nowrap}
+.btn:hover{border-color:#c9c1b3}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.p:hover{background:var(--brand2)}
+.btn.d{color:var(--red);border-color:#f0c6c1}
+.btn.sm{padding:4px 9px;font-size:12.5px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+label.f{display:block;font-size:12.5px;color:var(--ink2);margin-bottom:10px}
+label.f>span{display:block;margin-bottom:3px}
+.in,select.in,textarea.in{width:100%;border:1px solid #d6cfc2;border-radius:7px;padding:7px 9px;background:#fff}
+.in:focus{outline:2px solid #9cc7b9;border-color:var(--brand2)}
+textarea.in{min-height:70px;resize:vertical}
+.in.num{text-align:right;width:84px;padding:5px 7px}
+.in[readonly],.in:disabled{background:#f4f1ea;color:#555}
+.chip{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;background:#eee;color:#444;white-space:nowrap}
+.c-Draft{background:#eef0f2;color:#4a5560}.c-Submitted{background:var(--bluebg);color:var(--blue)}.c-Approved{background:var(--greenbg);color:var(--green)}
+.c-RED,.c-Fail,.c-Overdue{background:var(--redbg);color:var(--red)}.c-AMBER,.c-To.Improve{background:var(--amberbg);color:var(--amber)}.c-GREEN,.c-Pass,.c-Closed{background:var(--greenbg);color:var(--green)}
+.c-Open{background:var(--amberbg);color:var(--amber)}.c-In.progress{background:var(--bluebg);color:var(--blue)}
+.b0{background:var(--greenbg);color:var(--green)}.b1{background:var(--brandbg);color:var(--brand)}.b2{background:var(--amberbg);color:var(--amber)}.b3{background:var(--redbg);color:var(--red)}
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
+table.t th{background:#f3efe7;text-align:left;font-weight:600;color:#3f4a4f;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:1}
+table.t td{padding:6px 8px;border-bottom:1px solid #efeae1;vertical-align:middle}
+table.t tr:last-child td{border-bottom:0}
+table.t tr.click{cursor:pointer}table.t tr.click:hover td{background:#faf7f1}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.t tfoot td{font-weight:700;background:#faf7f1;border-top:1px solid var(--line)}
+.muted{color:var(--ink2)}.small{font-size:12px}.b{font-weight:700}
+.note{background:var(--amberbg);border:1px solid #f1d9a6;color:#6f4b0c;border-radius:8px;padding:9px 12px;margin-bottom:12px;font-size:13px}
+.info{background:var(--bluebg);border:1px solid #c7d7f2;color:#1f3f75;border-radius:8px;padding:9px 12px;margin-bottom:12px;font-size:13px}
+.err{background:var(--redbg);border:1px solid #f2c3bd;color:var(--red);border-radius:8px;padding:9px 12px;margin-bottom:12px;font-size:13px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}
+.tabs button{border:0;background:none;padding:8px 14px;border-bottom:2px solid transparent;color:var(--ink2)}
+.tabs button.on{color:var(--brand);border-color:var(--brand);font-weight:600}
+.months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.mcell{border:1px solid var(--line);border-radius:9px;background:#fff;padding:10px;min-height:86px;cursor:pointer}
+.mcell:hover{border-color:var(--brand2)}
+.mcell .m{font-weight:700}
+.mcell.empty{background:#faf8f4;color:#a39a8c;border-style:dashed}
+.bar{display:flex;height:10px;border-radius:6px;overflow:hidden;background:#eee}
+.bar span{display:block;height:100%}
+/* appraisal form */
+.rate td.rb{text-align:center;width:64px}
+.rate input[type=radio]{width:18px;height:18px;accent-color:var(--brand)}
+.rate .kra{font-weight:700;background:#faf7f1;vertical-align:top;width:150px}
+.rate .bm{display:block;color:var(--ink2);font-size:12px;font-style:italic}
+.bands{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.bands div{border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;font-size:12.5px;color:var(--ink2)}
+.bands div.on{border-width:2px;font-weight:700;color:var(--ink)}
+.total{font-size:30px;font-weight:800;color:var(--brand)}
+.sticky-actions{position:sticky;bottom:0;background:rgba(247,244,238,.96);backdrop-filter:blur(3px);border-top:1px solid var(--line);padding:10px 0;margin-top:10px;z-index:5}
+.beh input{width:58px}
+#toast{position:fixed;right:18px;bottom:18px;z-index:99;display:flex;flex-direction:column;gap:8px}
+#toast div{background:#1f2a2c;color:#fff;border-radius:8px;padding:10px 14px;box-shadow:var(--sh);max-width:420px}
+#toast div.e{background:var(--red)}
+#modal{position:fixed;inset:0;background:rgba(20,30,30,.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 14px;z-index:50;overflow:auto}
+#modal .box{background:#fff;border-radius:14px;max-width:640px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+#modal h3{margin:0 0 14px}
+.spark{display:block}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.loading{padding:60px;text-align:center;color:var(--ink2)}
+@media (max-width:900px){
+  #app{grid-template-columns:1fr}
+  #side{position:fixed;left:0;top:0;bottom:0;width:240px;transform:translateX(-100%);transition:.2s;z-index:40}
+  #side.open{transform:none}
+  #topbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#18392f;color:#fff;position:sticky;top:0;z-index:30}
+  #topbar button{background:none;border:0;color:#fff;font-size:22px}
+  #main{padding:14px}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .months{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .bands{grid-template-columns:1fr 1fr}
+}
+@media print{#side,#topbar,.sticky-actions,.noprint{display:none!important}#main{padding:0}}
+</style>
+</head>
+<body>
+<div id="login" class="hide">
+  <div class="login-card">
+    <div class="logo"><svg width="34" height="34" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1d5c4d"/><path d="M14 44l10-12 9 7 16-19" fill="none" stroke="#f3c969" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>GFB Food</div>
+    <h1 data-t="appName">Staff Performance</h1>
+    <p data-t="loginHint">Sign in with your GFB account.</p>
+    <div id="loginErr" class="err hide"></div>
+    <form id="loginForm">
+      <label class="f"><span data-t="email">Email or username</span><input class="in" id="lgEmail" autocomplete="username" required></label>
+      <label class="f"><span data-t="password">Password</span>
+        <div class="row" style="flex-wrap:nowrap"><input class="in" id="lgPass" type="password" autocomplete="current-password" required>
+        <button type="button" class="btn sm" id="lgShow" data-t="show">Show</button></div></label>
+      <button class="btn p" style="width:100%;justify-content:center;padding:10px" id="lgBtn" data-t="signIn">Sign in</button>
+    </form>
+    <div class="row small muted" style="margin-top:14px"><span class="sp"></span><a href="#" id="langLogin">Bahasa Malaysia</a></div>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <aside id="side">
+    <div class="logo"><svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2f7d69"/><path d="M14 44l10-12 9 7 16-19" fill="none" stroke="#f3c969" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="appName">Staff Performance</span></div>
+    <nav id="nav"></nav>
+    <div class="me" id="meBox"></div>
+  </aside>
+  <div>
+    <div id="topbar"><button id="menuBtn" aria-label="Menu">&#9776;</button><b data-t="appName">Staff Performance</b></div>
+    <main id="main"><div class="loading">Loading…</div></main>
+  </div>
+</div>
+<div id="modal" class="hide"><div class="box" id="modalBox"></div></div>
+<div id="toast"></div>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="calc.js"></script>
+<script>
+'use strict';
+/* =================================================================== basics */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const N = Calc.num;
+const fmt = (v, d = 2) => v === null || v === undefined || isNaN(v) ? '–' : (+v).toLocaleString('en-MY', {minimumFractionDigits: d, maximumFractionDigits: d});
+const rm = v => v === null || v === undefined || isNaN(v) ? '–' : 'RM ' + fmt(v);
+const pct = v => v === null || v === undefined || isNaN(v) ? '–' : fmt(v * 100, 1) + '%';
+const dmy = s => { if (!s) return ''; const d = new Date(s); if (isNaN(d)) return esc(s); return String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear(); };
+const dmyt = s => { const d = new Date(s); return isNaN(d) ? '' : dmy(s) + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const monthName = m => { if (!m) return ''; const [y, mm] = m.split('-'); return MONTHS[+mm - 1] + ' ' + y; };
+const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function toast(msg, isErr) { const d = document.createElement('div'); if (isErr) d.className = 'e'; d.textContent = msg; $('#toast').appendChild(d); setTimeout(() => d.remove(), isErr ? 9000 : 3500); }
+function csvCell(v) { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function downloadCSV(name, rows) {
+  const blob = new Blob(['﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], {type: 'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* =================================================================== language */
+const BM = {
+  appName:'Prestasi Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
+  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit',
+  'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
+  'Export CSV':'Eksport CSV', Search:'Cari', All:'Semua', Department:'Jabatan', Year:'Tahun', Month:'Bulan', Status:'Status', Name:'Nama', Position:'Jawatan',
+  'HOD score':'Skor HOD', 'Self rating':'Penilaian kendiri', 'Final score':'Skor akhir', Rating:'Penarafan', Incentive:'Insentif', Total:'Jumlah',
+  'Start appraisals':'Mula penilaian', 'Start month':'Mula bulan', 'New CAPA':'CAPA baharu', 'Add staff':'Tambah staf', Records:'Rekod', Work:'Kerja', Admin:'Pentadbir',
+  'Areas for improvement':'Bidang untuk penambahbaikan', 'Trainings required / development measures':'Latihan diperlukan / langkah pembangunan', 'Employee comments / feedback':'Komen / maklum balas pekerja',
+  'Performance Improvement Plan (PIP)':'Pelan Peningkatan Prestasi (PIP)', 'Target setting for new financial year':'Penetapan sasaran tahun kewangan baharu', Signatures:'Tandatangan',
+  'Compliance gate':'Pintu pematuhan', 'Productivity KPIs (team)':'KPI produktiviti (pasukan)', 'Behaviour & discipline (individual)':'Tingkah laku & disiplin (individu)', 'Attendance & incentive':'Kehadiran & insentif',
+  'Paste hours':'Tampal jam', 'Open CAPA':'Buka CAPA'
+};
+let LANG = localStorage.getItem('gfbkpi_lang') || 'en';
+const t = k => LANG === 'bm' && BM[k] ? BM[k] : k;
+function applyStaticLang() { document.querySelectorAll('[data-t]').forEach(el => { const k = el.dataset.t; el.dataset.en = el.dataset.en || el.textContent; el.textContent = LANG === 'bm' && BM[k] ? BM[k] : el.dataset.en; }); }
+
+/* =================================================================== supabase */
+const CFG = window.GFB_CFG || {};
+const sb = supabase.createClient(CFG.url, CFG.key, {auth: {persistSession: true, autoRefreshToken: true}});
+const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}}, maxSeq: 0, ready: false};
+let W = null;          // working copy of the open record
+let DIRTY = false;
+let SYNC_T = null;
+
+function errMsg(e) { const m = (e && (e.message || e.error_description || e.msg)) || String(e); return m.replace(/^CONFLICT:\s*/, ''); }
+async function rpc(fn, args) { const {data, error} = await sb.rpc(fn, args); if (error) throw error; return data; }
+
+async function sync(full) {
+  const since = full ? 0 : Math.max(0, S.maxSeq - 50);
+  const r = await rpc('get_changes', {p_since: since});
+  let changed = !!full;
+  if (full) for (const k in S.docs) S.docs[k] = {};
+  S.me = r.me;
+  for (const d of r.docs || []) {
+    const box = S.docs[d.coll] || (S.docs[d.coll] = {});
+    const old = box[d.id];
+    if (!old || old.updated_at !== d.updated_at) { box[d.id] = d; changed = true; }
+  }
+  for (const x of r.tomb || []) { if (S.docs[x.coll] && S.docs[x.coll][x.id]) { delete S.docs[x.coll][x.id]; changed = true; } }
+  S.maxSeq = Math.max(S.maxSeq, r.max_seq || 0);
+  return changed;
+}
+function startSync() {
+  clearInterval(SYNC_T);
+  SYNC_T = setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const changed = await sync(false);
+      if (!changed) return;
+      if (W && W._key) {
+        const [c, id] = W._key; const d = S.docs[c][id];
+        if (d && d.updated_at !== W._base) $('#staleNote') && $('#staleNote').classList.remove('hide');
+        return;
+      }
+      render();
+    } catch (e) { console.warn(e); }
+  }, 12000);
+}
+async function save(coll, id, dept, data, base) {
+  const clean = clone(data); delete clean._key; delete clean._base;
+  const r = await rpc('save_doc', {p_coll: coll, p_id: id, p_dept: dept || null, p_data: clean, p_base: base || null});
+  S.docs[coll][id] = r; S.maxSeq = Math.max(S.maxSeq, r.seq);
+  return r;
+}
+async function del(coll, id) { await rpc('delete_doc', {p_coll: coll, p_id: id}); delete S.docs[coll][id]; }
+
+/* =================================================================== permissions */
+const role = () => (S.me && S.me.active ? S.me.role : 'Pending');
+const isAdmin = () => role() === 'Admin';
+const myDepts = () => isAdmin() ? deptList().map(d => d.code) : (S.me && S.me.depts) || [];
+const canEditDept = dept => isAdmin() || (role() === 'HOD' && myDepts().includes(dept));
+const canEditDoc = doc => doc && (doc.data || doc).status !== 'Approved' && (isAdmin() || canEditDept(doc.dept));  // approved = locked; Admin uses Reopen
+
+/* =================================================================== data helpers */
+const deptList = () => Object.values(S.docs.dept).map(d => ({code: d.id, ...d.data})).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+const deptName = c => { const d = S.docs.dept[c]; return d ? (LANG === 'bm' && d.data.bm ? d.data.bm : d.data.name) : c; };
+const scDepts = () => deptList().filter(d => d.scorecard && (isAdmin() || myDepts().includes(d.code)));
+const apprCfg = () => (S.docs.config.appraisal || {}).data || {kras: [], bands: [], scale: []};
+const staffList = () => Object.values(S.docs.staff).map(d => d.data).sort((a, b) => a.name.localeCompare(b.name));
+const staffName = c => (S.docs.staff[c] && S.docs.staff[c].data.name) || c;
+function apprCalc(a) {  // use the record's own weight/band snapshot, current wording
+  const cur = apprCfg(); const snap = a.cfg || {};
+  const kras = (snap.kras && snap.kras.length ? snap.kras : cur.kras).map((k, i) => ({name: k.name, weight: k.weight, items: (cur.kras[i] || {}).items || new Array(k.n || 4).fill({})}));
+  return Calc.appraisal(a, {kras, hodWeight: snap.hodWeight ?? cur.hodWeight, selfWeight: snap.selfWeight ?? cur.selfWeight, bands: snap.bands || cur.bands});
+}
+const bandIdx = (cfgBands, band) => band ? cfgBands.slice().sort((x, y) => y.min - x.min).findIndex(b => b.name === band.name) : -1;
+const chip = (v, cls) => `<span class="chip c-${esc(String(cls || v).replace(/ /g, '.'))}">${esc(v)}</span>`;
+const capaOverdue = c => c.status !== 'Closed' && c.due && c.due < todayISO();
+
+/* =================================================================== router */
+const VIEWS = {};
+function go(h) { location.hash = h; }
+function parseHash() { const h = location.hash.replace(/^#\/?/, '') || 'dashboard'; const [v, ...rest] = h.split('/'); return {v, arg: rest.map(decodeURIComponent).join('/')}; }
+window.addEventListener('hashchange', () => {
+  if (DIRTY && !confirm(LANG === 'bm' ? 'Perubahan belum disimpan. Tinggalkan halaman?' : 'You have unsaved changes. Leave this page?')) { history.back(); return; }
+  DIRTY = false; W = null; render();
+});
+window.addEventListener('beforeunload', e => { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
+
+function nav() {
+  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'CAPA', '⚑'], ['staff', 'Staff', '☺']];
+  if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
+  const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards'}[cur] || cur;
+  $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
+  const me = S.me || {};
+  $('#meBox').innerHTML = `<b>${esc(me.display_name || me.email || '')}</b>${esc(me.role || '')}${me.role === 'HOD' || me.role === 'Viewer' ? ' · ' + esc((me.depts || []).join(', ')) : ''}
+    <div><button id="btnLang">${LANG === 'bm' ? 'English' : 'BM'}</button><button id="btnOut">${esc(t('Sign out'))}</button></div>`;
+  $('#btnLang').onclick = () => { LANG = LANG === 'bm' ? 'en' : 'bm'; localStorage.setItem('gfbkpi_lang', LANG); applyStaticLang(); render(); };
+  $('#btnOut').onclick = signOut;
+}
+function render() {
+  if (!S.ready) return;
+  nav(); $('#side').classList.remove('open');
+  const {v, arg} = parseHash();
+  if (role() === 'Pending') { $('#main').innerHTML = `<div class="card"><h3>Waiting for access</h3><p>Your account (${esc(S.me ? S.me.email : '')}) is signed in but HR has not given it a role yet. Ask Tammy (HR) to open <b>Users</b> and set your role and department.</p></div>`; return; }
+  const fn = VIEWS[v] || VIEWS.dashboard;
+  try { fn(arg); } catch (e) { console.error(e); $('#main').innerHTML = `<div class="err">Screen error: ${esc(e.message)}</div>`; }
+  window.scrollTo(0, 0);
+}
+function modal(html, onReady) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hide'); onReady && onReady($('#modalBox')); }
+function closeModal() { $('#modal').classList.add('hide'); $('#modalBox').innerHTML = ''; }
+$('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
+
+/* =================================================================== dashboard */
+VIEWS.dashboard = function () {
+  const years = [...new Set(Object.values(S.docs.appraisal).map(d => +d.data.year))].sort();
+  const year = years[years.length - 1] || new Date().getFullYear();
+  const apprs = Object.values(S.docs.appraisal).filter(d => +d.data.year === year);
+  const byStatus = s => apprs.filter(d => d.data.status === s).length;
+  const cfg = apprCfg(); const bands = cfg.bands.slice().sort((x, y) => y.min - x.min);
+  const bandCount = bands.map(() => 0); let selfMissing = 0;
+  apprs.forEach(d => { const c = apprCalc(d.data); if (c.selfMissing) selfMissing++; const i = bandIdx(cfg.bands, c.band); if (i >= 0) bandCount[i]++; });
+  const scored = bandCount.reduce((a, b) => a + b, 0);
+  const capas = Object.values(S.docs.capa).map(d => d.data);
+  const open = capas.filter(c => c.status !== 'Closed').length, overdue = capas.filter(capaOverdue).length;
+  const colors = ['#227a4b', '#2f7d69', '#d69e2e', '#b42318'];
+  let h = `<div class="ph"><div><h2>${t('Dashboard')}</h2><div class="sub">GFB Food Sdn Bhd · ${esc(dmy(todayISO()))}</div></div></div>
+  <div class="grid g4" style="margin-bottom:16px">
+    <div class="stat"><div class="k">${t('Appraisals')} ${year}</div><div class="v">${byStatus('Approved')}/${apprs.length}</div><div class="s">approved · ${byStatus('Submitted')} submitted · ${byStatus('Draft')} draft</div></div>
+    <div class="stat"><div class="k">Self-rating missing</div><div class="v" style="color:${selfMissing ? 'var(--amber)' : 'inherit'}">${selfMissing}</div><div class="s">final score waits for it</div></div>
+    <div class="stat"><div class="k">CAPA open</div><div class="v">${open}</div><div class="s">${overdue ? `<span style="color:var(--red)">${overdue} overdue</span>` : 'none overdue'}</div></div>
+    <div class="stat"><div class="k">Staff (active)</div><div class="v">${staffList().filter(s => s.active !== false).length}</div><div class="s">${staffList().filter(s => s.active !== false && s.scorecard).length} on monthly scorecard</div></div>
+  </div>`;
+  // scorecard depts
+  h += `<div class="card"><h3>${t('Scorecards')} <small>· latest months</small></h3><div class="tbl-wrap"><table class="t"><thead><tr><th>${t('Department')}</th><th>${t('Month')}</th><th>${t('Status')}</th><th class="n">Team KPI</th><th>Gate</th><th class="n">Payout</th><th>Flags</th></tr></thead><tbody>`;
+  for (const d of scDepts()) {
+    const sc = Object.values(S.docs.scorecard).filter(x => x.dept === d.code).sort((a, b) => b.data.month.localeCompare(a.data.month)).slice(0, 2);
+    if (!sc.length) h += `<tr><td>${esc(deptName(d.code))}</td><td colspan="6" class="muted">No months yet</td></tr>`;
+    sc.forEach((x, i) => { const c = Calc.scorecard(x.data);
+      h += `<tr class="click" data-go="#/scorecard/${esc(x.id)}"><td>${i ? '' : esc(deptName(d.code))}</td><td>${monthName(x.data.month)}</td><td>${chip(x.data.status || 'Draft')}</td><td class="n">${fmt(c.teamProd, 3)} / 0.60</td><td>${c.gateFactor < 1 ? chip('Gate x' + c.gateFactor, 'RED') : chip('OK', 'GREEN')}</td><td class="n">${rm(c.total)}</td><td>${c.reds ? chip(c.reds + ' red', 'RED') + ' ' : ''}${c.ambers ? chip(c.ambers + ' amber', 'AMBER') : ''}</td></tr>`; });
+  }
+  h += `</tbody></table></div></div>`;
+  // band distribution
+  h += `<div class="grid g2"><div class="card"><h3>${t('Appraisals')} ${year} <small>· rating spread (${scored} with final score)</small></h3>
+    <div class="bar">${bands.map((b, i) => `<span style="width:${scored ? bandCount[i] / scored * 100 : 0}%;background:${colors[i]}"></span>`).join('')}</div>
+    <div class="legend" style="margin-top:8px">${bands.map((b, i) => `<span><i style="background:${colors[i]}"></i>${esc(LANG === 'bm' ? b.bm : b.name)}: <b>${bandCount[i]}</b></span>`).join('')}</div></div>`;
+  // attention list
+  const att = [];
+  apprs.filter(d => d.data.importNote).forEach(d => att.push(`<a href="#/appraisal/${esc(d.id)}">${esc(d.data.name)}</a> – ${esc(d.data.importNote)}`));
+  Object.values(S.docs.scorecard).filter(d => d.data.importNote).forEach(d => att.push(`<a href="#/scorecard/${esc(d.id)}">${esc(deptName(d.dept))} ${monthName(d.data.month)}</a> – ${esc(d.data.importNote)}`));
+  capas.filter(capaOverdue).forEach(c => att.push(`<a href="#/capa/${esc(Object.keys(S.docs.capa).find(k => S.docs.capa[k].data === c))}">${esc(c.no)}</a> overdue since ${dmy(c.due)}`));
+  h += `<div class="card"><h3>Needs attention <small>· ${att.length}</small></h3>${att.length ? `<div style="max-height:320px;overflow:auto"><ul style="margin:0;padding-left:18px">${att.map(x => `<li style="margin-bottom:6px">${x}</li>`).join('')}</ul></div>` : '<div class="muted">Nothing outstanding.</div>'}</div></div>`;
+  $('#main').innerHTML = h;
+  bindGo();
+};
+function bindGo(root) { (root || $('#main')).querySelectorAll('[data-go]').forEach(el => el.onclick = () => go(el.dataset.go)); }
+
+/* =================================================================== appraisals list */
+let AF = {year: null, dept: '', status: '', q: ''};
+VIEWS.appraisals = function () {
+  const all = Object.values(S.docs.appraisal);
+  const years = [...new Set(all.map(d => +d.data.year))].sort((a, b) => b - a);
+  if (!AF.year) AF.year = years[0] || new Date().getFullYear();
+  const cfg = apprCfg();
+  let rows = all.filter(d => +d.data.year === +AF.year && (!AF.dept || d.dept === AF.dept) && (!AF.status || d.data.status === AF.status) &&
+    (!AF.q || (d.data.name + ' ' + d.data.staff).toLowerCase().includes(AF.q.toLowerCase())));
+  rows.sort((a, b) => (a.dept + a.data.name).localeCompare(b.dept + b.data.name));
+  const calc = rows.map(d => [d, apprCalc(d.data)]);
+  const depts = [...new Set(all.map(d => d.dept))];
+  let h = `<div class="ph"><div><h2>${t('Appraisals')}</h2><div class="sub">Annual Performance Assessment · HOD ${pct(cfg.hodWeight)} + self ${pct(cfg.selfWeight)}</div></div>
+  <div class="row">${role() !== 'Viewer' ? `<button class="btn p" id="btnStart">+ ${t('Start appraisals')}</button>` : ''}<button class="btn" id="btnCsv">${t('Export CSV')}</button></div></div>
+  <div class="card"><div class="row" style="margin-bottom:12px">
+    <select class="in" style="width:auto" id="fYear">${(years.length ? years : [AF.year]).map(y => `<option ${+y === +AF.year ? 'selected' : ''}>${y}</option>`).join('')}</select>
+    <select class="in" style="width:auto" id="fDept"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d)}" ${AF.dept === d ? 'selected' : ''}>${esc(deptName(d))}</option>`).join('')}</select>
+    <select class="in" style="width:auto" id="fStatus"><option value="">${t('All')} status</option>${['Draft', 'Submitted', 'Approved'].map(s => `<option ${AF.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    <input class="in" style="max-width:220px" id="fQ" placeholder="${t('Search')}…" value="${esc(AF.q)}"><span class="sp"></span><span class="muted small">${rows.length} records</span></div>
+  <div class="tbl-wrap"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>${t('Department')}</th><th>${t('Position')}</th><th class="n">${t('HOD score')}</th><th class="n">${t('Self rating')}</th><th class="n">${t('Final score')}</th><th>${t('Rating')}</th><th>${t('Status')}</th><th></th></tr></thead><tbody>
+  ${calc.map(([d, c]) => { const bi = bandIdx(cfg.bands, c.band);
+    return `<tr class="click" data-go="#/appraisal/${esc(d.id)}"><td>${esc(d.data.staff)}</td><td>${esc(d.data.name)}</td><td>${esc(deptName(d.dept))}</td><td>${esc(d.data.position)}</td>
+    <td class="n">${c.hod === null ? `<span class="muted">${c.missing} blank</span>` : fmt(c.hod)}</td><td class="n">${c.self === null ? '<span style="color:var(--amber)">missing</span>' : fmt(c.self)}</td>
+    <td class="n b">${c.final === null ? '–' : fmt(c.final)}</td><td>${c.band ? `<span class="chip b${bi}">${esc(LANG === 'bm' ? c.band.bm : c.band.name)}</span>` : ''}</td><td>${chip(d.data.status || 'Draft')}</td><td>${d.data.importNote ? '<span title="' + esc(d.data.importNote) + '">⚠</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="10" class="muted">No appraisals for ${AF.year}. Click “${t('Start appraisals')}”.</td></tr>`}
+  </tbody></table></div></div>`;
+  $('#main').innerHTML = h; bindGo();
+  $('#fYear').onchange = e => { AF.year = +e.target.value; render(); };
+  $('#fDept').onchange = e => { AF.dept = e.target.value; render(); };
+  $('#fStatus').onchange = e => { AF.status = e.target.value; render(); };
+  $('#fQ').oninput = e => { AF.q = e.target.value; clearTimeout(AF._t); AF._t = setTimeout(() => { render(); const q = $('#fQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
+  $('#btnCsv').onclick = () => downloadCSV(`appraisals-${AF.year}.csv`, [['Employee ID', 'Name', 'Department', 'Position', 'Superior', 'Year', ...cfg.kras.map(k => k.name), 'HOD score', 'Self rating', 'Final score', 'Rating', 'Increment guide', 'Bonus guide (months)', 'Status'],
+    ...calc.map(([d, c]) => [d.data.staff, d.data.name, deptName(d.dept), d.data.position, d.data.superior, d.data.year, ...c.kraScores, c.hod ?? '', c.self ?? '', c.final === null ? '' : Calc.r2(c.final), c.band ? c.band.name : '', c.band ? pct(c.band.incr) : '', c.band ? c.band.bonus : '', d.data.status])]);
+  const bs = $('#btnStart'); if (bs) bs.onclick = startAppraisals;
+};
+function startAppraisals() {
+  const y = new Date().getFullYear();
+  modal(`<h3>${t('Start appraisals')}</h3><p class="muted">Creates a Draft appraisal for every active staff you look after who does not have one yet for the year.</p>
+    <label class="f"><span>${t('Year')}</span><input class="in" id="mYear" type="number" value="${AF.year && AF.year >= y ? AF.year : y}"></label>
+    <div class="row"><span class="sp"></span><button class="btn" id="mCancel">${t('Cancel')}</button><button class="btn p" id="mGo">Create</button></div>`, box => {
+    box.querySelector('#mCancel').onclick = closeModal;
+    box.querySelector('#mGo').onclick = async () => {
+      const year = +box.querySelector('#mYear').value; if (!(year > 2000)) return;
+      const cfg = apprCfg();
+      const todo = staffList().filter(s => s.active !== false && canEditDept(s.apprGroup || s.dept) && !S.docs.appraisal[s.code + '-' + year]);
+      if (!todo.length) { toast('Everyone already has an appraisal for ' + year); closeModal(); return; }
+      box.querySelector('#mGo').disabled = true; let n = 0;
+      for (const s of todo) {
+        try { await save('appraisal', s.code + '-' + year, s.apprGroup || s.dept, newAppraisal(s, year, cfg)); n++; } catch (e) { toast(s.name + ': ' + errMsg(e), true); }
+      }
+      closeModal(); toast(n + ' appraisals created'); AF.year = year; render();
+    };
+  });
+}
+function newAppraisal(s, year, cfg) {
+  return {staff: s.code, name: s.name, position: s.position, deptName: deptName(s.dept), superior: s.superior || '', year, period: `${year}/01 ~ ${year}/12`,
+    scores: new Array(cfg.kras.reduce((a, k) => a + k.items.length, 0)).fill(null), selfRating: null, improve: '', training: '', comments: '', pip: '', pipRemarks: '', pipDate: '',
+    targets: new Array(cfg.kras.reduce((a, k) => a + k.items.length, 0)).fill(''), sign: {}, status: 'Draft',
+    cfg: {kras: cfg.kras.map(k => ({name: k.name, weight: k.weight, n: k.items.length})), hodWeight: cfg.hodWeight, selfWeight: cfg.selfWeight, bands: cfg.bands}};
+}
+
+/* =================================================================== appraisal form */
+VIEWS.appraisal = function (id) {
+  const doc = S.docs.appraisal[id];
+  if (!doc) { $('#main').innerHTML = `<div class="err">Appraisal not found.</div><a href="#/appraisals">${t('Back')}</a>`; return; }
+  if (!W || W._key[1] !== id) { W = clone(doc.data); W._key = ['appraisal', id]; W._base = doc.updated_at; DIRTY = false; }
+  const ed = canEditDoc(doc), adm = isAdmin();
+  const cfg = apprCfg(); const c = apprCalc(W);
+  const ro = ed ? '' : 'disabled';
+  let i = 0;
+  const rowsHtml = cfg.kras.map((k, ki) => k.items.map((it, j) => {
+    const idx = i++; const v = N(W.scores[idx]);
+    return `<tr>${j === 0 ? `<td class="kra" rowspan="${k.items.length}">${esc(k.name)}<span class="bm">${esc(k.bm || '')}</span><div class="small muted" style="margin-top:6px">Weight ${pct((W.cfg && W.cfg.kras[ki] ? W.cfg.kras[ki].weight : k.weight))}</div><div class="small" style="margin-top:4px">Score <b id="kra${ki}">${fmt(c.kraScores[ki])}</b></div></td>` : ''}
+      <td>${esc(it.en)}<span class="bm">${esc(it.bm || '')}</span></td>
+      ${[4, 3, 2, 1].map(r => `<td class="rb"><input type="radio" name="s${idx}" value="${r}" ${v === r ? 'checked' : ''} ${ro} aria-label="${r}"></td>`).join('')}</tr>`;
+  }).join('')).join('');
+  const bandsSorted = cfg.bands.slice().sort((x, y) => y.min - x.min);
+  const sg = W.sign || {};
+  let h = `<div class="ph"><div><div class="small"><a href="#/appraisals">← ${t('Appraisals')}</a></div><h2>${esc(W.name)}</h2>
+    <div class="sub">${esc(W.staff)} · ${esc(W.position)} · ${esc(deptName(doc.dept))} · ${esc(W.period)}</div></div><div class="row">${chip(W.status || 'Draft')}</div></div>
+  <div id="staleNote" class="err hide">Someone else saved this appraisal while you had it open. <a href="#" id="reload">Reload it</a> before saving.</div>
+  ${W.importNote ? `<div class="note">⚠ Imported from Excel: ${esc(W.importNote)}</div>` : ''}
+  ${!ed && (W.status === 'Approved') ? `<div class="info">This appraisal is approved and locked.${adm ? ' Use Reopen to change it.' : ''}</div>` : ''}
+  <div class="card"><div class="grid g3">
+    <label class="f"><span>Immediate superior</span><input class="in" data-b="superior" value="${esc(W.superior)}" ${ro}></label>
+    <label class="f"><span>Assessment period</span><input class="in" data-b="period" value="${esc(W.period)}" ${ro}></label>
+    <label class="f"><span>${t('Position')}</span><input class="in" data-b="position" value="${esc(W.position)}" ${ro}></label></div>
+    <div class="small muted">${cfg.scale.map(s => `<b>${s.v}</b> = ${esc(LANG === 'bm' ? s.bm : s.en)} <span class="muted">(${esc(s.desc)})</span>`).join(' &nbsp;·&nbsp; ')}</div></div>
+  <div class="card"><h3>Key Results Area &amp; Assessment Criteria</h3><div class="tbl-wrap"><table class="t rate"><thead><tr><th>KRA</th><th>Criteria</th>${cfg.scale.map(s => `<th class="n" style="text-align:center;white-space:normal;width:64px" title="${esc(s.desc)}">${s.v}<div class="small" style="font-weight:400">${esc((LANG === 'bm' ? s.bm : s.en).replace(' Expectations', '').replace(' Jangkaan', ''))}</div></th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table></div></div>
+  <div class="card"><div class="grid g4" style="align-items:end">
+    <div><div class="muted small">${t('HOD score')} (× ${pct(c && W.cfg ? W.cfg.hodWeight : cfg.hodWeight)})</div><div class="total" id="cHod">${c.hod === null ? '–' : fmt(c.hod)}</div><div class="small muted" id="cMiss">${c.missing ? c.missing + ' criteria not scored' : 'all criteria scored'}</div></div>
+    <label class="f"><span>${t('Self rating')} (1.00 – 4.00, × ${pct(W.cfg ? W.cfg.selfWeight : cfg.selfWeight)})</span><input class="in" type="number" min="1" max="4" step="0.01" data-b="selfRating" data-n="1" value="${W.selfRating ?? ''}" ${ro}></label>
+    <div><div class="muted small">${t('Final score')}</div><div class="total" id="cFinal">${c.final === null ? '–' : fmt(c.final)}</div><div class="small" id="cFinalNote" style="color:var(--amber)">${c.selfMissing ? 'waiting for self rating' : ''}</div></div>
+    <div><div class="muted small">Increment / bonus guide</div><div class="b" id="cGuide">${c.band ? pct(c.band.incr) + ' · ' + c.band.bonus + ' month(s)' : '–'}</div><div class="small muted">guide only, not applied to pay</div></div></div>
+    <div class="bands" id="cBands">${bandsSorted.map((b, bi) => `<div class="${c.band && c.band.name === b.name ? 'on b' + bi : ''}">${esc(LANG === 'bm' ? b.bm : b.name)}<br><span class="small">${fmt(b.min)}${bi ? ' – ' + fmt(bandsSorted[bi - 1].min - 0.01) : ' – 4.00'}</span></div>`).join('')}</div></div>
+  <div class="card grid g3">
+    <label class="f"><span>${t('Areas for improvement')}</span><textarea class="in" data-b="improve" ${ro}>${esc(W.improve)}</textarea></label>
+    <label class="f"><span>${t('Trainings required / development measures')}</span><textarea class="in" data-b="training" ${ro}>${esc(W.training)}</textarea></label>
+    <label class="f"><span>${t('Employee comments / feedback')}</span><textarea class="in" data-b="comments" ${ro}>${esc(W.comments)}</textarea></label></div>
+  <div class="card"><h3>${t('Performance Improvement Plan (PIP)')}</h3><div class="grid g3">
+    <label class="f"><span>PIP</span><select class="in" data-b="pip" ${ro}>${['', 'Required', 'Not Required'].map(o => `<option ${W.pip === o ? 'selected' : ''} value="${o}">${o || '—'}</option>`).join('')}</select></label>
+    <label class="f"><span>Commencement date</span><input class="in" type="date" data-b="pipDate" value="${esc(W.pipDate)}" ${ro}></label>
+    <label class="f"><span>Remarks</span><input class="in" data-b="pipRemarks" value="${esc(W.pipRemarks)}" ${ro}></label></div>
+    <div class="small" id="cPipHint" style="color:var(--red)">${c.band && c.band.pip && W.pip !== 'Required' ? 'Rating is “' + esc(c.band.name) + '”: the template says the employee goes into a PIP.' : ''}</div></div>
+  <div class="card"><h3>${t('Signatures')}</h3><div class="grid g3">
+    ${[['emp', 'Employee'], ['assessor', 'Superior / Assessor'], ['hod', 'Head of Department']].map(([k, l]) => `<div><label class="f"><span>${l} – name</span><input class="in" data-b="sign.${k}Name" value="${esc(sg[k + 'Name'])}" ${ro}></label><label class="f"><span>${l} – date</span><input class="in" type="date" data-b="sign.${k}Date" value="${esc(sg[k + 'Date'])}" ${ro}></label></div>`).join('')}</div>
+    <h3 style="margin-top:8px">For Human Resource / Admin use</h3><div class="grid g3">
+    <label class="f"><span>Received on</span><input class="in" type="date" data-b="sign.hrDate" value="${esc(sg.hrDate)}" ${adm && ed ? '' : 'disabled'}></label>
+    <label class="f"><span>Received by</span><input class="in" data-b="sign.hrBy" value="${esc(sg.hrBy)}" ${adm && ed ? '' : 'disabled'}></label>
+    <label class="f"><span>Remarks</span><input class="in" data-b="sign.hrRemarks" value="${esc(sg.hrRemarks)}" ${adm && ed ? '' : 'disabled'}></label></div></div>
+  <div class="card"><h3>${t('Target setting for new financial year')} <small>· details on expectation per criterion</small></h3><div class="tbl-wrap"><table class="t"><tbody>
+  ${(() => { let n = 0; return cfg.kras.map(k => k.items.map((it, j) => { const idx = n++; return `<tr>${j === 0 ? `<td class="b" rowspan="${k.items.length}" style="width:140px;vertical-align:top">${esc(k.name)}</td>` : ''}<td style="width:38%">${esc(it.en)}</td><td><input class="in" data-b="targets.${idx}" value="${esc((W.targets || [])[idx])}" ${ro}></td></tr>`; }).join('')).join(''); })()}
+  </tbody></table></div></div>
+  ${W.source ? `<div class="small muted">Source: ${esc(W.source)}</div>` : ''}
+  ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
+  <div class="sticky-actions row">
+    ${ed ? `<button class="btn p" id="aSave">${t('Save draft')}</button>` : ''}
+    ${ed && W.status !== 'Submitted' && !adm ? `<button class="btn" id="aSubmit">${t('Submit')} to HR</button>` : ''}
+    ${ed && adm && W.status !== 'Submitted' ? `<button class="btn" id="aSubmit">Mark ${t('Submit').toLowerCase()}ted</button>` : ''}
+    ${adm && W.status !== 'Approved' ? `<button class="btn" id="aApprove">${t('Approve')}</button>` : ''}
+    ${adm && W.status === 'Approved' ? `<button class="btn" id="aReopen">${t('Reopen')}</button>` : ''}
+    <button class="btn" id="aPrint">${t('Print')}</button><span class="sp"></span>
+    ${adm ? `<button class="btn d" id="aDel">${t('Delete')}</button>` : ''}</div>`;
+  $('#main').innerHTML = h;
+  bindInputs($('#main'), recalcAppraisal);
+  $('#main').querySelectorAll('input[type=radio]').forEach(r => {
+    r.addEventListener('click', e => {
+      const idx = +r.name.slice(1); const v = +r.value;
+      if (N(W.scores[idx]) === v && r.dataset.was === '1') { r.checked = false; W.scores[idx] = null; r.dataset.was = ''; }
+      else { W.scores[idx] = v; $('#main').querySelectorAll(`input[name=s${idx}]`).forEach(x => x.dataset.was = ''); r.dataset.was = '1'; }
+      DIRTY = true; recalcAppraisal();
+    });
+    if (r.checked) r.dataset.was = '1';
+  });
+  const rl = $('#reload'); if (rl) rl.onclick = e => { e.preventDefault(); DIRTY = false; W = null; render(); };
+  const act = async (status, check) => {
+    if (check) { const cc = apprCalc(W); if (cc.missing || cc.selfMissing) { toast(`Cannot ${status.toLowerCase()}: ${cc.missing ? cc.missing + ' criteria not scored' : ''}${cc.missing && cc.selfMissing ? ' and ' : ''}${cc.selfMissing ? 'self rating is blank' : ''}.`, true); return; } }
+    const data = clone(W); if (status) data.status = status;
+    if (status === 'Approved' && !(data.sign || {}).hrDate) { data.sign = data.sign || {}; data.sign.hrDate = todayISO(); data.sign.hrBy = data.sign.hrBy || (S.me.display_name || S.me.email); }
+    try { const r = await save('appraisal', id, doc.dept, data, W._base); DIRTY = false; W = null; toast('Saved'); render(); }
+    catch (e) { toast(errMsg(e), true); }
+  };
+  const b = id2 => $('#' + id2);
+  b('aSave') && (b('aSave').onclick = () => act(null));
+  b('aSubmit') && (b('aSubmit').onclick = () => act('Submitted', true));
+  b('aApprove') && (b('aApprove').onclick = () => act('Approved', true));
+  b('aReopen') && (b('aReopen').onclick = () => act('Submitted'));
+  b('aPrint').onclick = () => printAppraisal(W, doc);
+  b('aDel') && (b('aDel').onclick = async () => { if (!confirm('Delete this appraisal permanently?')) return; try { await del('appraisal', id); DIRTY = false; W = null; go('#/appraisals'); } catch (e) { toast(errMsg(e), true); } });
+};
+function recalcAppraisal() {
+  const c = apprCalc(W); const cfg = apprCfg();
+  c.kraScores.forEach((v, i) => { const el = $('#kra' + i); if (el) el.textContent = fmt(v); });
+  $('#cHod').textContent = c.hod === null ? '–' : fmt(c.hod);
+  $('#cMiss').textContent = c.missing ? c.missing + ' criteria not scored' : 'all criteria scored';
+  $('#cFinal').textContent = c.final === null ? '–' : fmt(c.final);
+  $('#cFinalNote').textContent = c.selfMissing ? 'waiting for self rating' : '';
+  $('#cGuide').textContent = c.band ? pct(c.band.incr) + ' · ' + c.band.bonus + ' month(s)' : '–';
+  const bs = cfg.bands.slice().sort((x, y) => y.min - x.min);
+  $('#cBands').querySelectorAll('div').forEach((d, i) => d.className = c.band && c.band.name === bs[i].name ? 'on b' + i : '');
+  $('#cPipHint').textContent = c.band && c.band.pip && W.pip !== 'Required' ? 'Rating is “' + c.band.name + '”: the template says the employee goes into a PIP.' : '';
+}
+// generic two-way binding: data-b="path.to.field", data-n => number
+function bindInputs(root, after) {
+  root.querySelectorAll('[data-b]').forEach(el => {
+    const ev = el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input';
+    el.addEventListener(ev, () => {
+      const path = el.dataset.b.split('.'); let o = W;
+      for (let i = 0; i < path.length - 1; i++) { const k = path[i]; if (o[k] === undefined || o[k] === null) o[k] = /^\d+$/.test(path[i + 1]) ? [] : {}; o = o[k]; }
+      let v = el.value; if (el.dataset.n) v = v === '' ? null : +v; if (el.type === 'checkbox') v = el.checked;
+      o[path[path.length - 1]] = v; DIRTY = true; after && after(el);
+    });
+  });
+}
+function letterhead(title, ref) {
+  return `<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1d5c4d;padding-bottom:6px;margin-bottom:10px">
+  <div><div style="font-weight:800;font-size:16px;color:#1d5c4d">GFB FOOD SDN BHD</div><div style="font-size:11px;color:#555">Shah Alam, Selangor</div></div>
+  <div style="text-align:right"><div style="font-weight:700;font-size:15px">${esc(title)}</div><div style="font-size:11px;color:#555">${esc(ref || '')}</div></div></div>`;
+}
+const PRINT_CSS = `body{font:11.5px/1.4 Arial,sans-serif;color:#111;margin:18px}table{border-collapse:collapse;width:100%;margin-bottom:10px}td,th{border:1px solid #999;padding:4px 6px;vertical-align:top}th{background:#eee;text-align:left}
+.n{text-align:right}.c{text-align:center}h4{margin:12px 0 4px;font-size:12.5px}.sig td{height:60px;width:33%}.bm{display:block;color:#555;font-style:italic;font-size:10.5px}@page{size:A4;margin:12mm}`;
+function outputDoc(html, title) {
+  const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this site to print', true); return; }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${html}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
+}
+function printAppraisal(a, doc) {
+  const cfg = apprCfg(); const c = apprCalc(a); let i = 0; const sg = a.sign || {};
+  const rows = cfg.kras.map((k, ki) => k.items.map((it, j) => { const v = N(a.scores[i++]); return `<tr>${j === 0 ? `<td rowspan="${k.items.length}"><b>${esc(k.name)}</b><span class="bm">${esc(k.bm)}</span>${pct(a.cfg ? a.cfg.kras[ki].weight : k.weight)}</td>` : ''}<td>${esc(it.en)}<span class="bm">${esc(it.bm)}</span></td>${[4, 3, 2, 1].map(r => `<td class="c">${v === r ? '✔' : ''}</td>`).join('')}${j === 0 ? `<td class="n" rowspan="${k.items.length}">${fmt(c.kraScores[ki])}</td>` : ''}</tr>`; }).join('')).join('');
+  const bs = cfg.bands.slice().sort((x, y) => y.min - x.min);
+  outputDoc(letterhead('ANNUAL PERFORMANCE ASSESSMENT', 'Status: ' + (a.status || 'Draft')) + `
+  <table><tr><td><b>Name:</b> ${esc(a.name)}</td><td><b>Employee ID:</b> ${esc(a.staff)}</td></tr><tr><td><b>Position:</b> ${esc(a.position)}</td><td><b>Department:</b> ${esc(deptName(doc.dept === 'SUP' ? (S.docs.staff[a.staff] || {data: {}}).data.dept || doc.dept : doc.dept))}</td></tr><tr><td><b>Immediate Superior:</b> ${esc(a.superior)}</td><td><b>Assessment Period:</b> ${esc(a.period)}</td></tr></table>
+  <table><tr><th>Key Results Area</th><th>Assessment Criteria</th>${cfg.scale.map(s => `<th class="c" style="width:58px">${s.v}<br><span style="font-weight:400;font-size:9.5px">${esc(s.en)}</span></th>`).join('')}<th class="n">Score</th></tr>${rows}</table>
+  <table><tr><td>Rating by HOD/HR (× ${pct(a.cfg ? a.cfg.hodWeight : cfg.hodWeight)})</td><td class="n">${c.hod === null ? '' : fmt(c.hod)}</td><td>Self Rating (× ${pct(a.cfg ? a.cfg.selfWeight : cfg.selfWeight)})</td><td class="n">${c.self === null ? '' : fmt(c.self)}</td><td><b>Final score</b></td><td class="n"><b>${c.final === null ? '' : fmt(c.final)}</b></td></tr></table>
+  <table><tr>${bs.map((b, bi) => `<td class="c" style="${c.band && c.band.name === b.name ? 'background:#dfeee8;font-weight:700' : ''}">${c.band && c.band.name === b.name ? '✔ ' : ''}${esc(b.name)}<br>${fmt(b.min)} – ${bi ? fmt(bs[bi - 1].min - 0.01) : '4.00'}</td>`).join('')}</tr></table>
+  <h4>Areas for Improvement</h4><table><tr><td style="height:40px">${esc(a.improve).replace(/\n/g, '<br>')}</td></tr></table>
+  <h4>Trainings Required / Development Measures</h4><table><tr><td style="height:30px">${esc(a.training).replace(/\n/g, '<br>')}</td></tr></table>
+  <h4>Employee Comments / Feedback</h4><table><tr><td style="height:40px">${esc(a.comments).replace(/\n/g, '<br>')}</td></tr></table>
+  <h4>Performance Improvement Plan (PIP)</h4><table><tr><td>${a.pip === 'Required' ? '☒' : '☐'} Required &nbsp; ${a.pip === 'Not Required' ? '☒' : '☐'} Not Required</td><td>Commencement date: ${dmy(a.pipDate)}</td><td>Remarks: ${esc(a.pipRemarks)}</td></tr></table>
+  <table class="sig"><tr><td>Employee Signature<br><br><br>Name: ${esc(sg.empName)}<br>Date: ${dmy(sg.empDate)}</td><td>Superior/Assessor Signature<br><br><br>Name: ${esc(sg.assessorName)}<br>Date: ${dmy(sg.assessorDate)}</td><td>Head of Department Signature<br><br><br>Name: ${esc(sg.hodName)}<br>Date: ${dmy(sg.hodDate)}</td></tr></table>
+  <table><tr><td><b>For Human Resource/Admin use</b> – Received on: ${dmy(sg.hrDate)} &nbsp; Received by: ${esc(sg.hrBy)} &nbsp; Remarks: ${esc(sg.hrRemarks)}</td></tr></table>
+  <div style="page-break-before:always"></div>${letterhead('TARGET SETTING FOR NEW FINANCIAL YEAR', a.name)}
+  <table><tr><th>Key Result Area</th><th>Criteria</th><th>Details on Expectation</th></tr>${(() => { let n = 0; return cfg.kras.map(k => k.items.map((it, j) => { const idx = n++; return `<tr>${j === 0 ? `<td rowspan="${k.items.length}"><b>${esc(k.name)}</b></td>` : ''}<td>${esc(it.en)}<span class="bm">${esc(it.bm)}</span></td><td>${esc((a.targets || [])[idx])}</td></tr>`; }).join('')).join(''); })()}</table>
+  <table class="sig"><tr><td>Employee Signature<br><br><br>Name:<br>Date:</td><td>Superior/Assessor Signature<br><br><br>Name:<br>Date:</td><td>Head of Department Signature<br><br><br>Name:<br>Date:</td></tr></table>`, 'Appraisal ' + a.name);
+}
+
+/* =================================================================== scorecards list */
+let SF = {dept: null, year: null};
+VIEWS.scorecards = function () {
+  const depts = scDepts();
+  if (!depts.length) { $('#main').innerHTML = `<div class="ph"><h2>${t('Scorecards')}</h2></div><div class="card muted">No department with a monthly scorecard is assigned to you.</div>`; return; }
+  if (!SF.dept || !depts.find(d => d.code === SF.dept)) SF.dept = depts[0].code;
+  const mine = Object.values(S.docs.scorecard).filter(d => d.dept === SF.dept);
+  const years = [...new Set([...mine.map(d => +d.data.month.slice(0, 4)), new Date().getFullYear()])].sort((a, b) => b - a);
+  if (!SF.year) SF.year = years.find(y => mine.some(d => d.data.month.startsWith(y))) || years[0];
+  let ytd = 0;
+  const cells = MONTHS.map((m, i) => {
+    const mm = `${SF.year}-${String(i + 1).padStart(2, '0')}`; const d = S.docs.scorecard[`${SF.dept}-${mm}`];
+    if (!d) return `<div class="mcell empty" data-new="${mm}"><div class="m">${m}</div><div class="small">${canEditDept(SF.dept) ? '+ ' + t('Start month') : 'no record'}</div></div>`;
+    const c = Calc.scorecard(d.data); ytd += c.total;
+    return `<div class="mcell" data-go="#/scorecard/${esc(d.id)}"><div class="row"><span class="m">${m}</span><span class="sp"></span>${chip(d.data.status || 'Draft')}</div>
+      <div class="b" style="margin-top:6px">${rm(c.total)}</div><div class="small muted">KPI ${fmt(c.teamProd, 3)} · ${d.data.staff.length} staff</div>
+      <div style="margin-top:4px">${c.gateFactor < 1 ? chip('Gate ×' + c.gateFactor, 'RED') : ''} ${c.reds ? chip(c.reds + ' red', 'RED') : ''} ${c.ambers ? chip(c.ambers + ' amber', 'AMBER') : ''}</div></div>`;
+  }).join('');
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Scorecards')}</h2><div class="sub">Monthly Performance &amp; Control Scorecard · gate → team KPIs → behaviour → attendance → incentive</div></div>
+    <div class="row"><select class="in" style="width:auto" id="sYear">${years.map(y => `<option ${y === SF.year ? 'selected' : ''}>${y}</option>`).join('')}</select><button class="btn" id="sCsv">${t('Export CSV')}</button></div></div>
+    <div class="tabs">${depts.map(d => `<button data-d="${esc(d.code)}" class="${d.code === SF.dept ? 'on' : ''}">${esc(deptName(d.code))}</button>`).join('')}</div>
+    <div class="months">${cells}</div>
+    <div class="card" style="margin-top:16px"><div class="row"><span>Year-to-date payout for ${esc(deptName(SF.dept))} ${SF.year}:</span><b>${rm(ytd)}</b><span class="sp"></span><a href="#/trend">${t('Trend')} →</a></div></div>`;
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { SF.dept = b.dataset.d; SF.year = null; render(); });
+  $('#sYear').onchange = e => { SF.year = +e.target.value; render(); };
+  bindGo();
+  document.querySelectorAll('[data-new]').forEach(el => el.onclick = () => { if (canEditDept(SF.dept)) startMonth(SF.dept, el.dataset.new); });
+  $('#sCsv').onclick = () => {
+    const rows = [['Department', 'Month', 'Status', 'Employee ID', 'Staff', 'Worked hrs', 'Approved leave', 'OT 1.5x', 'OT 2.0x', 'Credited hrs', 'Att. factor', 'Team KPI', 'Behaviour', 'Base score', 'Gate factor', 'Incentive (RM)']];
+    mine.filter(d => d.data.month.startsWith(SF.year)).sort((a, b) => a.data.month.localeCompare(b.data.month)).forEach(d => { const c = Calc.scorecard(d.data);
+      d.data.staff.forEach((p, i) => { const q = c.staff[i]; rows.push([deptName(d.dept), d.data.month, d.data.status, p.code, p.name, p.worked, p.leave, p.ot15, p.ot20, Calc.r2(q.credited), Calc.r2(q.factor * 1e4) / 1e4, Calc.r2(c.teamProd * 1e4) / 1e4, Calc.r2(q.behaviour * 1e4) / 1e4, Calc.r2(q.baseScore * 1e4) / 1e4, c.gateFactor, Calc.r2(q.incentive)]); }); });
+    downloadCSV(`scorecards-${SF.dept}-${SF.year}.csv`, rows);
+  };
+};
+async function startMonth(dept, month) {
+  const d = S.docs.dept[dept].data;
+  const staff = staffList().filter(s => s.active !== false && s.scorecard && s.dept === dept).sort((a, b) => a.code.localeCompare(b.code));
+  if (!confirm(`Start ${monthName(month)} scorecard for ${deptName(dept)} with ${staff.length} staff?`)) return;
+  const data = {month, status: 'Draft', docNo: d.docNo || '', gate: d.gate.map(g => ({...g, result: ''})), floor: d.floor, kpis: d.kpis.map(k => ({...k, actual: null, note: ''})),
+    behaviour: clone(d.behaviour), staff: staff.map(s => ({code: s.code, name: s.short || s.name.split(' ')[0], scores: d.behaviour.map(() => null), worked: null, leave: null, ot15: null, ot20: null})),
+    stdHours: d.stdHours, cap: d.cap, base: d.base, creditRule: d.creditRule || 'all', notes: ''};
+  try { await save('scorecard', `${dept}-${month}`, dept, data); go(`#/scorecard/${dept}-${month}`); } catch (e) { toast(errMsg(e), true); }
+}
+
+/* =================================================================== scorecard form */
+VIEWS.scorecard = function (id) {
+  const doc = S.docs.scorecard[id];
+  if (!doc) { $('#main').innerHTML = `<div class="err">Scorecard not found.</div><a href="#/scorecards">${t('Back')}</a>`; return; }
+  if (!W || W._key[1] !== id) { W = clone(doc.data); W._key = ['scorecard', id]; W._base = doc.updated_at; DIRTY = false; }
+  const ed = canEditDoc(doc), adm = isAdmin(); const ro = ed ? '' : 'disabled'; const pol = adm && ed ? '' : 'disabled';
+  const c = Calc.scorecard(W);
+  const gateRows = W.gate.map((g, i) => `<tr><td>${esc(g.code)}</td><td>${esc(g.item)}</td><td>${g.critical ? '<b>Yes</b>' : 'No'}</td>
+    <td><select class="in" style="width:auto" data-b="gate.${i}.result" ${ro}>${['', 'Pass', 'To Improve', 'Fail'].map(o => `<option ${g.result === o ? 'selected' : ''} value="${o}">${o || '—'}</option>`).join('')}</select></td>
+    <td id="gf${i}">${Calc.gateFlag(g) ? chip(Calc.gateFlag(g)) : ''}</td><td class="noprint">${ed && (g.result === 'Fail' || g.result === 'To Improve') ? `<button class="btn sm" data-capa="gate:${i}">${t('Open CAPA')}</button>` : ''}</td></tr>`).join('');
+  const kpiRows = W.kpis.map((k, i) => { const kc = c.kpis[i];
+    return `<tr><td>${esc(k.code)}</td><td>${esc(k.name)}</td><td>${esc(k.unit)}</td><td>${esc(k.dir)}</td><td class="n">${fmt(k.target, 2)}</td><td class="n">${fmt(k.threshold, 2)}</td>
+    <td class="n"><input class="in num" type="number" step="any" data-b="kpis.${i}.actual" data-n="1" value="${k.actual ?? ''}" ${ro}></td>
+    <td class="n" id="ks${i}">${kc.score === null ? '–' : fmt(kc.score, 2)}</td><td class="n">${fmt(k.weight, 2)}</td><td class="n" id="kc${i}">${fmt(kc.contribution, 4)}</td><td id="kf${i}">${kc.flag ? chip(kc.flag) : ''}</td>
+    <td><input class="in" style="min-width:160px" data-b="kpis.${i}.note" value="${esc(k.note)}" ${ro} placeholder="note"></td><td class="noprint">${ed && kc.flag === 'RED' ? `<button class="btn sm" data-capa="kpi:${i}">${t('Open CAPA')}</button>` : ''}</td></tr>`; }).join('');
+  const behHead = W.staff.map(p => `<th class="n" title="${esc(staffName(p.code))}">${esc(p.name)}</th>`).join('');
+  const behRows = W.behaviour.map((b, bi) => `<tr><td>${esc(b.code)}</td><td>${esc(b.name)}</td><td class="n">${fmt(b.weight, 2)}</td>${W.staff.map((p, pi) => `<td class="n"><input class="in num" style="width:58px" type="number" min="1" max="5" step="0.5" data-b="staff.${pi}.scores.${bi}" data-n="1" value="${(p.scores || [])[bi] ?? ''}" ${ro}></td>`).join('')}</tr>`).join('');
+  const sumRows = W.staff.map((p, pi) => { const q = c.staff[pi];
+    return `<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td>${['worked', 'leave', 'ot15', 'ot20'].map(f => `<td class="n"><input class="in num" type="number" step="0.01" min="0" data-b="staff.${pi}.${f}" data-n="1" value="${p[f] ?? ''}" ${ro}></td>`).join('')}
+    <td class="n" id="cr${pi}">${fmt(q.credited)}</td><td class="n" id="af${pi}">${pct(q.factor)}</td><td class="n" id="tp${pi}">${fmt(c.teamProd, 4)}</td><td class="n" id="bh${pi}">${fmt(q.behaviour, 4)}</td><td class="n" id="bs${pi}">${fmt(q.baseScore, 4)}</td><td class="n" id="gt${pi}">${c.gateFactor}</td><td class="n b" id="in${pi}">${rm(q.incentive)}</td>
+    <td class="noprint">${ed ? `<button class="btn sm d" data-rm="${pi}" title="Remove from this month">✕</button>` : ''}</td></tr>`; }).join('');
+  const deptDoc = S.docs.dept[doc.dept] ? S.docs.dept[doc.dept].data : {};
+  $('#main').innerHTML = `<div class="ph"><div><div class="small"><a href="#/scorecards">← ${t('Scorecards')}</a></div><h2>${esc(deptName(doc.dept))} · ${monthName(W.month)}</h2>
+    <div class="sub">${esc(W.docNo || deptDoc.docNo || '')} · Monthly Performance &amp; Control Scorecard</div></div><div class="row">${chip(W.status || 'Draft')}</div></div>
+  <div id="staleNote" class="err hide">Someone else saved this scorecard while you had it open. <a href="#" id="reload">Reload it</a> before saving.</div>
+  ${W.importNote ? `<div class="note">⚠ Imported from Excel: ${esc(W.importNote)}</div>` : ''}
+  <div class="grid g4" style="margin-bottom:16px">
+    <div class="stat"><div class="k">Team KPI score</div><div class="v" id="sTp">${fmt(c.teamProd, 3)}</div><div class="s" id="sTpw">of ${fmt(c.kpiWeight, 2)} max${Math.abs(c.kpiWeight - 0.6) > 1e-9 ? ' ⚠ weights should total 0.60' : ''}</div></div>
+    <div class="stat"><div class="k">Gate factor</div><div class="v" id="sGf" style="color:${c.gateFactor < 1 ? 'var(--red)' : 'var(--green)'}">${c.gateFactor}</div><div class="s" id="sGfs">${c.critFails} critical fail(s) · floor ${pct(W.floor)}</div></div>
+    <div class="stat"><div class="k">Total payout</div><div class="v" id="sTot">${rm(c.total)}</div><div class="s">${W.staff.length} staff · base ${rm(W.base)}</div></div>
+    <div class="stat"><div class="k">To complete</div><div class="v" id="sTodo">${c.gateMissing + c.actualsMissing + c.staff.filter(s => s.missing).length}</div><div class="s" id="sTodos">${c.gateMissing} gate · ${c.actualsMissing} KPI · ${c.staff.filter(s => s.missing).length} staff behaviour</div></div></div>
+  <div class="card"><h3>Month policy <small>· ${adm ? 'Admin can change for this month only; department defaults are in Settings' : 'set by HR'}</small></h3><div class="grid g4">
+    <label class="f"><span>Standard month hours</span><div class="row" style="flex-wrap:nowrap"><input class="in" type="number" step="any" data-b="stdHours" data-n="1" value="${W.stdHours ?? ''}" ${ro}><button class="btn sm noprint" id="stdHelp" ${ro}>days × 9</button></div></label>
+    <label class="f"><span>Contribution cap</span><input class="in" type="number" step="0.01" data-b="cap" data-n="1" value="${W.cap ?? ''}" ${pol}></label>
+    <label class="f"><span>Gate floor (0 = hard gate, 0.5 = half, 1 = off)</span><input class="in" type="number" step="0.05" min="0" max="1" data-b="floor" data-n="1" value="${W.floor ?? 0}" ${pol}></label>
+    <label class="f"><span>Base incentive (RM)</span><input class="in" type="number" step="1" data-b="base" data-n="1" value="${W.base ?? ''}" ${pol}></label></div>
+    <label class="f" style="max-width:520px"><span>Credited hours</span><select class="in" data-b="creditRule" ${pol}><option value="all" ${W.creditRule !== 'worked' ? 'selected' : ''}>Worked + approved leave + OT (per Guide)</option><option value="worked" ${W.creditRule === 'worked' ? 'selected' : ''}>Worked hours only</option></select></label></div>
+  <div class="card"><h3>Tier 0 · ${t('Compliance gate')} <small>· Pass / To Improve (amber, opens CAPA, no pay cut) / Fail (critical Fail applies the gate floor to every payout)</small></h3>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th><th>Critical?</th><th>Result</th><th>Flag</th><th class="noprint"></th></tr></thead><tbody>${gateRows}</tbody></table></div></div>
+  <div class="card"><h3>Tier 1 · ${t('Productivity KPIs (team)')} <small>· score 3 at threshold, 5 at target, 0–5</small></h3>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>KPI</th><th>Unit</th><th>Dir</th><th class="n">Target</th><th class="n">Threshold</th><th class="n">Actual</th><th class="n">Score</th><th class="n">Weight</th><th class="n">Contribution</th><th>Flag</th><th>Note</th><th class="noprint"></th></tr></thead><tbody>${kpiRows}</tbody>
+    <tfoot><tr><td colspan="8">Team productivity subtotal</td><td class="n">${fmt(c.kpiWeight, 2)}</td><td class="n" id="kTot">${fmt(c.teamProd, 4)}</td><td colspan="3"></td></tr></tfoot></table></div></div>
+  <div class="card"><h3>Tier 2 · ${t('Behaviour & discipline (individual)')} <small>· graded 1–5, weights total ${fmt(c.behWeight, 2)}${Math.abs(c.behWeight - 0.4) > 1e-9 ? ' ⚠ should be 0.40' : ''}</small></h3>
+    <div class="tbl-wrap beh"><table class="t"><thead><tr><th>Code</th><th>Criterion</th><th class="n">Weight</th>${behHead}</tr></thead><tbody>${behRows}</tbody>
+    <tfoot><tr><td colspan="3">Behaviour weighted total (max ${fmt(c.behWeight, 2)})</td>${W.staff.map((p, pi) => `<td class="n" id="bt${pi}">${fmt(c.staff[pi].behaviour, 4)}</td>`).join('')}</tr></tfoot></table></div></div>
+  <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">${t('Attendance & incentive')}</h3><span class="sp"></span>
+    ${ed ? `<button class="btn sm noprint" id="pasteBtn">${t('Paste hours')}</button><button class="btn sm noprint" id="addStaffBtn">+ ${t('Add staff')}</button>` : ''}</div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Staff</th><th class="n">Worked hrs</th><th class="n">Appr. leave</th><th class="n">OT 1.5x</th><th class="n">OT 2.0x</th><th class="n">Credited</th><th class="n">Att. factor</th><th class="n">Team KPI</th><th class="n">Behaviour</th><th class="n">Base score</th><th class="n">Gate</th><th class="n">Incentive</th><th class="noprint"></th></tr></thead>
+    <tbody>${sumRows}</tbody><tfoot><tr><td colspan="12">Total incentive payout</td><td class="n" id="sTot2">${rm(c.total)}</td><td class="noprint"></td></tr></tfoot></table></div>
+    <div class="small muted" style="margin-top:6px">Factor = credited ÷ standard month hours, capped at ${pct(W.cap)}. OT counted at raw hours (premium paid in payroll). Incentive = (Team KPI + Behaviour) × factor × gate × base.</div></div>
+  <div class="card"><label class="f"><span>Notes for this month</span><textarea class="in" data-b="notes" ${ro}>${esc(W.notes)}</textarea></label></div>
+  ${W.source ? `<div class="small muted">Source: ${esc(W.source)}</div>` : ''}
+  ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
+  <div class="sticky-actions row">
+    ${ed ? `<button class="btn p" id="cSave">${t('Save')}</button>` : ''}
+    ${ed && W.status !== 'Submitted' ? `<button class="btn" id="cSubmit">${t('Submit')}${adm ? '' : ' to HR'}</button>` : ''}
+    ${adm && W.status !== 'Approved' ? `<button class="btn" id="cApprove">${t('Approve')}</button>` : ''}
+    ${adm && W.status === 'Approved' ? `<button class="btn" id="cReopen">${t('Reopen')}</button>` : ''}
+    <button class="btn" id="cPrint">${t('Print')}</button><span class="sp"></span>${adm ? `<button class="btn d" id="cDel">${t('Delete')}</button>` : ''}</div>`;
+  bindInputs($('#main'), el => { recalcScorecard(); if (el.dataset.b.endsWith('.result')) refreshCapaButtons(); });
+  const rl = $('#reload'); if (rl) rl.onclick = e => { e.preventDefault(); DIRTY = false; W = null; render(); };
+  const sh = $('#stdHelp'); if (sh) sh.onclick = () => { const d = prompt('Working days in ' + monthName(W.month) + '? (standard hours = days × 9)'); if (d && +d > 0) { W.stdHours = +d * 9; DIRTY = true; document.querySelector('[data-b=stdHours]').value = W.stdHours; recalcScorecard(); } };
+  bindCapaButtons();
+  $('#main').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const i = +b.dataset.rm; if (!confirm('Remove ' + W.staff[i].name + ' from this month?')) return; W.staff.splice(i, 1); DIRTY = true; rerenderKeep(); });
+  const pb = $('#pasteBtn'); if (pb) pb.onclick = pasteHours;
+  const ab = $('#addStaffBtn'); if (ab) ab.onclick = () => addStaffToMonth(doc.dept);
+  const act = async status => {
+    if (status === 'Submitted' || status === 'Approved') { const cc = Calc.scorecard(W); const todo = cc.gateMissing + cc.actualsMissing + cc.staff.filter(s => s.missing).length; if (todo && !confirm(todo + ' item(s) still blank (blank counts as 0). Continue?')) return; }
+    const data = clone(W); if (status) data.status = status;
+    try { await save('scorecard', id, doc.dept, data, W._base); DIRTY = false; W = null; toast('Saved'); render(); } catch (e) { toast(errMsg(e), true); }
+  };
+  const b = x => $('#' + x);
+  b('cSave') && (b('cSave').onclick = () => act(null));
+  b('cSubmit') && (b('cSubmit').onclick = () => act('Submitted'));
+  b('cApprove') && (b('cApprove').onclick = () => act('Approved'));
+  b('cReopen') && (b('cReopen').onclick = () => act('Submitted'));
+  b('cPrint').onclick = () => printScorecard(W, doc);
+  b('cDel') && (b('cDel').onclick = async () => { if (!confirm('Delete this month permanently?')) return; try { await del('scorecard', id); DIRTY = false; W = null; go('#/scorecards'); } catch (e) { toast(errMsg(e), true); } });
+};
+function rerenderKeep() { const d = DIRTY; VIEWS.scorecard(W._key[1]); DIRTY = d; }
+function recalcScorecard() {
+  const c = Calc.scorecard(W); const set = (id, v) => { const el = $('#' + id); if (el) el.innerHTML = v; };
+  c.kpis.forEach((k, i) => { set('ks' + i, k.score === null ? '–' : fmt(k.score, 2)); set('kc' + i, fmt(k.contribution, 4)); set('kf' + i, k.flag ? chip(k.flag) : ''); });
+  W.gate.forEach((g, i) => set('gf' + i, Calc.gateFlag(g) ? chip(Calc.gateFlag(g)) : ''));
+  c.staff.forEach((q, i) => { set('cr' + i, fmt(q.credited)); set('af' + i, pct(q.factor)); set('tp' + i, fmt(c.teamProd, 4)); set('bh' + i, fmt(q.behaviour, 4)); set('bt' + i, fmt(q.behaviour, 4)); set('bs' + i, fmt(q.baseScore, 4)); set('gt' + i, c.gateFactor); set('in' + i, rm(q.incentive)); });
+  set('kTot', fmt(c.teamProd, 4)); set('sTp', fmt(c.teamProd, 3)); set('sGf', c.gateFactor); $('#sGf').style.color = c.gateFactor < 1 ? 'var(--red)' : 'var(--green)';
+  set('sGfs', `${c.critFails} critical fail(s) · floor ${pct(W.floor)}`); set('sTot', rm(c.total)); set('sTot2', rm(c.total));
+  set('sTodo', c.gateMissing + c.actualsMissing + c.staff.filter(s => s.missing).length); set('sTodos', `${c.gateMissing} gate · ${c.actualsMissing} KPI · ${c.staff.filter(s => s.missing).length} staff behaviour`);
+}
+function refreshCapaButtons() {
+  // show/hide "Open CAPA" for gate rows without re-rendering inputs
+  W.gate.forEach((g, i) => { const cell = $('#gf' + i) && $('#gf' + i).nextElementSibling; if (cell) cell.innerHTML = (g.result === 'Fail' || g.result === 'To Improve') ? `<button class="btn sm" data-capa="gate:${i}">${t('Open CAPA')}</button>` : ''; });
+  bindCapaButtons();
+}
+function bindCapaButtons() {
+  $('#main').querySelectorAll('[data-capa]').forEach(b => b.onclick = () => {
+    const [kind, i] = b.dataset.capa.split(':'); const src = kind === 'gate' ? W.gate[+i] : W.kpis[+i];
+    const dept = W._key[1].split('-')[0];
+    const desc = kind === 'gate' ? `${src.item}: ${src.result}` : `${src.name}: actual ${src.actual} ${src.unit} vs threshold ${src.threshold} (target ${src.target})`;
+    openCapaForm(null, {dept, month: W.month, source: `${src.code} ${kind === 'gate' ? src.item : src.name}`, desc, severity: kind === 'gate' && src.result === 'Fail' && src.critical ? 'Major' : 'Minor', link: W._key[1]});
+  });
+}
+function pasteHours() {
+  modal(`<h3>${t('Paste hours')}</h3>
+    <p class="small muted">Paste rows copied from Excel or the HR Infotech <i>Working Hours Summary Report</i>. Each row must start with (or contain) the employee code, e.g. <code>GFBA03</code>.<br>
+    • Simple format: <b>Code, Worked, Approved leave, OT 1.5x, OT 2.0x</b><br>• Working Hours Summary Report (Code, Name, Dept, Normal, Actual, Late, Under, OT1, OT1.5, Shift, Meal): Worked = Actual, OT 1.5x = OT1.5.</p>
+    <textarea class="in" id="pTxt" style="min-height:180px;font-family:monospace;font-size:12px"></textarea><div id="pPrev" class="small muted" style="margin:8px 0"></div>
+    <div class="row"><span class="sp"></span><button class="btn" id="pC">${t('Cancel')}</button><button class="btn p" id="pGo">Apply</button></div>`, box => {
+    const parse = () => {
+      const out = []; const unknown = [];
+      box.querySelector('#pTxt').value.split(/\r?\n/).forEach(line => {
+        const m = line.match(/\b(GFB[A-Z]\d{2,3})\b/i); if (!m) return;
+        const code = m[1].toUpperCase(); const after = line.slice(line.indexOf(m[1]) + m[1].length);
+        const nums = after.split(/[\t,;]|\s{1,}/).map(s => s.trim()).filter(s => /^-?\d+(\.\d+)?$/.test(s)).map(Number);
+        const i = W.staff.findIndex(p => p.code.toUpperCase() === code); if (i < 0) { unknown.push(code); return; }
+        if (nums.length >= 8) out.push({i, worked: nums[1], ot15: nums[5], ot20: 0, fmt: 'report'});
+        else if (nums.length >= 1) out.push({i, worked: nums[0], leave: nums[1] ?? 0, ot15: nums[2] ?? 0, ot20: nums[3] ?? 0, fmt: 'simple'});
+      });
+      return {out, unknown};
+    };
+    box.querySelector('#pTxt').oninput = () => { const {out, unknown} = parse(); box.querySelector('#pPrev').textContent = `${out.length} staff matched${unknown.length ? ' · not in this month: ' + unknown.join(', ') : ''}`; };
+    box.querySelector('#pC').onclick = closeModal;
+    box.querySelector('#pGo').onclick = () => { const {out} = parse(); out.forEach(r => { const p = W.staff[r.i]; p.worked = r.worked; p.ot15 = r.ot15; p.ot20 = r.ot20; if (r.fmt === 'simple') p.leave = r.leave; }); DIRTY = true; closeModal(); rerenderKeep(); toast(out.length + ' rows updated – remember to Save'); };
+  });
+}
+function addStaffToMonth(dept) {
+  const have = new Set(W.staff.map(p => p.code));
+  const cand = staffList().filter(s => s.active !== false && !have.has(s.code) && (s.dept === dept || isAdmin()));
+  if (!cand.length) { toast('No other active staff to add'); return; }
+  modal(`<h3>${t('Add staff')}</h3><select class="in" id="asSel" size="10">${cand.map(s => `<option value="${esc(s.code)}">${esc(s.code)} – ${esc(s.name)} (${esc(deptName(s.dept))})</option>`).join('')}</select>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="asC">${t('Cancel')}</button><button class="btn p" id="asGo">Add</button></div>`, box => {
+    box.querySelector('#asC').onclick = closeModal;
+    box.querySelector('#asGo').onclick = () => { const code = box.querySelector('#asSel').value; if (!code) return; const s = S.docs.staff[code].data;
+      W.staff.push({code, name: s.short || s.name.split(' ')[0], scores: W.behaviour.map(() => null), worked: null, leave: null, ot15: null, ot20: null}); DIRTY = true; closeModal(); rerenderKeep(); };
+  });
+}
+function printScorecard(sc, doc) {
+  const c = Calc.scorecard(sc);
+  outputDoc(`<style>@page{size:A4 landscape}</style>` + letterhead(deptName(doc.dept).toUpperCase() + ' MONTHLY PERFORMANCE & CONTROL SCORECARD', `${sc.docNo || ''} · Month: ${monthName(sc.month)} · Status: ${sc.status}`) + `
+  <h4>Tier 0 – Compliance gate</h4><table><tr><th>Code</th><th>Item</th><th>Critical?</th><th>Result</th></tr>${sc.gate.map(g => `<tr><td>${esc(g.code)}</td><td>${esc(g.item)}</td><td>${g.critical ? 'Yes' : 'No'}</td><td>${esc(g.result)}</td></tr>`).join('')}
+  <tr><td colspan="4">Critical breaches: ${c.critFails} · Gate floor ${pct(sc.floor)} · <b>Gate factor ${c.gateFactor}</b></td></tr></table>
+  <h4>Tier 1 – Productivity KPIs (team)</h4><table><tr><th>Code</th><th>KPI</th><th>Unit</th><th>Dir</th><th class="n">Target</th><th class="n">Threshold</th><th class="n">Actual</th><th class="n">Score</th><th class="n">Weight</th><th class="n">Contribution</th><th>Flag</th><th>Note</th></tr>
+  ${sc.kpis.map((k, i) => `<tr><td>${esc(k.code)}</td><td>${esc(k.name)}</td><td>${esc(k.unit)}</td><td>${esc(k.dir)}</td><td class="n">${fmt(k.target)}</td><td class="n">${fmt(k.threshold)}</td><td class="n">${k.actual ?? ''}</td><td class="n">${c.kpis[i].score === null ? '' : fmt(c.kpis[i].score)}</td><td class="n">${fmt(k.weight)}</td><td class="n">${fmt(c.kpis[i].contribution, 4)}</td><td>${c.kpis[i].flag}</td><td>${esc(k.note)}</td></tr>`).join('')}
+  <tr><td colspan="9"><b>Team productivity subtotal</b></td><td class="n"><b>${fmt(c.teamProd, 4)}</b></td><td colspan="2"></td></tr></table>
+  <h4>Tier 2 – Behaviour &amp; discipline</h4><table><tr><th>Code</th><th>Criterion</th><th class="n">Weight</th>${sc.staff.map(p => `<th class="n">${esc(p.name)}</th>`).join('')}</tr>
+  ${sc.behaviour.map((b, bi) => `<tr><td>${esc(b.code)}</td><td>${esc(b.name)}</td><td class="n">${fmt(b.weight)}</td>${sc.staff.map(p => `<td class="n">${(p.scores || [])[bi] ?? ''}</td>`).join('')}</tr>`).join('')}
+  <tr><td colspan="3"><b>Weighted total</b></td>${c.staff.map(q => `<td class="n"><b>${fmt(q.behaviour, 4)}</b></td>`).join('')}</tr></table>
+  <h4>Attendance (contribution factor) &amp; monthly incentive · standard hours ${fmt(sc.stdHours)} · cap ${pct(sc.cap)} · base ${rm(sc.base)} · credited = ${sc.creditRule === 'worked' ? 'worked only' : 'worked + leave + OT'}</h4>
+  <table><tr><th>Code</th><th>Staff</th><th class="n">Worked</th><th class="n">Leave</th><th class="n">OT 1.5x</th><th class="n">OT 2.0x</th><th class="n">Credited</th><th class="n">Att. factor</th><th class="n">Team KPI</th><th class="n">Behaviour</th><th class="n">Base score</th><th class="n">Gate</th><th class="n">Incentive</th></tr>
+  ${sc.staff.map((p, i) => { const q = c.staff[i]; return `<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td class="n">${p.worked ?? ''}</td><td class="n">${p.leave ?? ''}</td><td class="n">${p.ot15 ?? ''}</td><td class="n">${p.ot20 ?? ''}</td><td class="n">${fmt(q.credited)}</td><td class="n">${pct(q.factor)}</td><td class="n">${fmt(c.teamProd, 4)}</td><td class="n">${fmt(q.behaviour, 4)}</td><td class="n">${fmt(q.baseScore, 4)}</td><td class="n">${c.gateFactor}</td><td class="n">${rm(q.incentive)}</td></tr>`; }).join('')}
+  <tr><td colspan="12"><b>Total incentive payout</b></td><td class="n"><b>${rm(c.total)}</b></td></tr></table>
+  ${sc.notes ? `<h4>Notes</h4><table><tr><td>${esc(sc.notes).replace(/\n/g, '<br>')}</td></tr></table>` : ''}
+  <table class="sig"><tr><td>Prepared by (HOD)<br><br><br>Name:<br>Date:</td><td>Checked by (HR)<br><br><br>Name:<br>Date:</td><td>Approved by<br><br><br>Name:<br>Date:</td></tr></table>`, `${doc.dept} ${sc.month} scorecard`);
+}
+
+/* =================================================================== trend */
+let TF = {dept: null, year: null};
+VIEWS.trend = function () {
+  const depts = scDepts(); if (!depts.length) { $('#main').innerHTML = '<div class="card muted">No scorecard department assigned.</div>'; return; }
+  if (!TF.dept || !depts.find(d => d.code === TF.dept)) TF.dept = depts[0].code;
+  const all = Object.values(S.docs.scorecard).filter(d => d.dept === TF.dept);
+  const years = [...new Set(all.map(d => +d.data.month.slice(0, 4)))].sort((a, b) => b - a);
+  if (!TF.year || !years.includes(TF.year)) TF.year = years[0] || new Date().getFullYear();
+  const byM = MONTHS.map((m, i) => S.docs.scorecard[`${TF.dept}-${TF.year}-${String(i + 1).padStart(2, '0')}`]);
+  const calc = byM.map(d => d ? Calc.scorecard(d.data) : null);
+  const dd = S.docs.dept[TF.dept].data;
+  const kpiDefs = dd.kpis || [];
+  const kpiRow = (k, ki) => {
+    const vals = byM.map(d => { if (!d) return null; const x = d.data.kpis.find(y => y.code === k.code); return x ? N(x.actual) : null; });
+    const flags = byM.map(d => { if (!d) return ''; const x = d.data.kpis.find(y => y.code === k.code); return x ? Calc.kpiFlag(x) : ''; });
+    return `<tr><td>${esc(k.code)} ${esc(k.name)}</td><td>${esc(k.unit)}</td><td class="n">${fmt(k.target)}</td><td class="n">${fmt(k.threshold)}</td>${vals.map((v, i) => `<td class="n" style="${flags[i] === 'RED' ? 'background:var(--redbg);color:var(--red);font-weight:700' : ''}">${v === null ? '' : fmt(v, v % 1 ? 2 : 0)}</td>`).join('')}<td>${spark(vals, k)}</td></tr>`;
+  };
+  const staffCodes = [...new Set(byM.filter(Boolean).flatMap(d => d.data.staff.map(p => p.code)))];
+  const staffRows = staffCodes.map(code => { let tot = 0; const cells = byM.map((d, i) => { if (!d) return '<td></td>'; const pi = d.data.staff.findIndex(p => p.code === code); if (pi < 0) return '<td></td>'; const v = calc[i].staff[pi].incentive; tot += v; return `<td class="n">${fmt(v)}</td>`; }).join('');
+    return `<tr><td>${esc(code)}</td><td>${esc(staffName(code))}</td>${cells}<td class="n b">${fmt(tot)}</td></tr>`; }).join('');
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Trend')}</h2><div class="sub">Monthly control trend · watch the trend, not the single month</div></div>
+    <div class="row"><select class="in" style="width:auto" id="tYear">${(years.length ? years : [TF.year]).map(y => `<option ${y === TF.year ? 'selected' : ''}>${y}</option>`).join('')}</select><button class="btn" id="tCsv">${t('Export CSV')}</button></div></div>
+    <div class="tabs">${depts.map(d => `<button data-d="${esc(d.code)}" class="${d.code === TF.dept ? 'on' : ''}">${esc(deptName(d.code))}</button>`).join('')}</div>
+    <div class="card"><h3>KPI actuals <small>· red = breached threshold</small></h3><div class="tbl-wrap"><table class="t"><thead><tr><th>KPI</th><th>Unit</th><th class="n">Target</th><th class="n">Thresh.</th>${MONTHS.map(m => `<th class="n">${m}</th>`).join('')}<th>Trend</th></tr></thead><tbody>
+    ${kpiDefs.map(kpiRow).join('')}
+    <tr><td class="b" colspan="4">Team productivity score (max 0.60)</td>${calc.map(c => `<td class="n b">${c ? fmt(c.teamProd, 3) : ''}</td>`).join('')}<td>${spark(calc.map(c => c ? c.teamProd : null), {target: 0.6, threshold: 0.36, dir: 'Higher'})}</td></tr>
+    <tr><td class="b" colspan="4">Gate factor (1 = all green)</td>${calc.map(c => `<td class="n" style="${c && c.gateFactor < 1 ? 'color:var(--red);font-weight:700' : ''}">${c ? c.gateFactor : ''}</td>`).join('')}<td></td></tr>
+    <tr><td class="b" colspan="4">Amber / red gate items</td>${calc.map(c => `<td class="n">${c ? c.ambers + '/' + (c.critFails) : ''}</td>`).join('')}<td></td></tr>
+    <tr><td class="b" colspan="4">Total payout (RM)</td>${calc.map(c => `<td class="n b">${c ? fmt(c.total, 0) : ''}</td>`).join('')}<td>${spark(calc.map(c => c ? c.total : null), {})}</td></tr>
+    </tbody></table></div></div>
+    <div class="card"><h3>Incentive by staff (RM) <small>· ${TF.year}</small></h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>${t('Name')}</th>${MONTHS.map(m => `<th class="n">${m}</th>`).join('')}<th class="n">YTD</th></tr></thead><tbody>${staffRows || '<tr><td colspan="15" class="muted">No data</td></tr>'}</tbody></table></div></div>`;
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { TF.dept = b.dataset.d; TF.year = null; render(); });
+  $('#tYear').onchange = e => { TF.year = +e.target.value; render(); };
+  $('#tCsv').onclick = () => {
+    const rows = [['KPI', 'Unit', 'Target', 'Threshold', ...MONTHS]];
+    kpiDefs.forEach(k => rows.push([k.code + ' ' + k.name, k.unit, k.target, k.threshold, ...byM.map(d => { if (!d) return ''; const x = d.data.kpis.find(y => y.code === k.code); return x && x.actual !== null ? x.actual : ''; })]));
+    rows.push(['Team productivity', '', '', '', ...calc.map(c => c ? Calc.r2(c.teamProd * 1e4) / 1e4 : '')]); rows.push(['Gate factor', '', '', '', ...calc.map(c => c ? c.gateFactor : '')]); rows.push(['Total payout RM', '', '', '', ...calc.map(c => c ? Calc.r2(c.total) : '')]);
+    downloadCSV(`trend-${TF.dept}-${TF.year}.csv`, rows);
+  };
+};
+function spark(vals, k) {
+  const pts = vals.map((v, i) => [i, v]).filter(p => p[1] !== null); if (pts.length < 2) return '';
+  const all = pts.map(p => p[1]).concat([N(k.target), N(k.threshold)].filter(v => v !== null));
+  let lo = Math.min(...all), hi = Math.max(...all); if (hi === lo) { hi += 1; lo -= 1; }
+  const W2 = 120, H = 30, x = i => 4 + i / 11 * (W2 - 8), y = v => H - 4 - (v - lo) / (hi - lo) * (H - 8);
+  const line = v => v === null || isNaN(v) ? '' : `<line x1="2" x2="${W2 - 2}" y1="${y(v)}" y2="${y(v)}" stroke-dasharray="2 2" stroke-width="1" stroke="${v === N(k.target) ? '#227a4b' : '#b42318'}"/>`;
+  return `<svg class="spark" width="${W2}" height="${H}">${line(N(k.target))}${line(N(k.threshold))}<polyline fill="none" stroke="#1d5c4d" stroke-width="1.8" points="${pts.map(p => x(p[0]) + ',' + y(p[1])).join(' ')}"/>${pts.map(p => `<circle cx="${x(p[0])}" cy="${y(p[1])}" r="2" fill="#1d5c4d"/>`).join('')}</svg>`;
+}
+
+/* =================================================================== CAPA */
+let CF = {dept: '', status: 'open'};
+VIEWS.capa = function (arg) {
+  if (arg) { const d = S.docs.capa[arg]; if (d) { openCapaForm(arg); } }
+  const list = Object.entries(S.docs.capa).map(([id, d]) => ({id, dept: d.dept, ...d.data}))
+    .filter(c => (!CF.dept || c.dept === CF.dept) && (CF.status === 'all' || (CF.status === 'open' ? c.status !== 'Closed' : c.status === 'Closed')))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.no || '').localeCompare(a.no || ''));
+  const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('CAPA')}</h2><div class="sub">Corrective &amp; Preventive Action log · open a line whenever a gate item is not green or a KPI breaches threshold · root cause before fix</div></div>
+    <div class="row">${role() !== 'Viewer' ? `<button class="btn p" id="cNew">+ ${t('New CAPA')}</button>` : ''}<button class="btn" id="cCsv">${t('Export CSV')}</button></div></div>
+    <div class="card"><div class="row" style="margin-bottom:12px"><select class="in" style="width:auto" id="cfD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d.code)}" ${CF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
+    <select class="in" style="width:auto" id="cfS">${[['open', 'Open + in progress'], ['closed', 'Closed'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${CF.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${list.length} records</span></div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>No</th><th>Date</th><th>${t('Department')}</th><th>Source</th><th>Non-conformance</th><th>Severity</th><th>Owner</th><th>Due</th><th>${t('Status')}</th></tr></thead><tbody>
+    ${list.map(c => `<tr class="click" data-capaid="${esc(c.id)}"><td>${esc(c.no)}</td><td>${dmy(c.date)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.source)}</td><td>${esc((c.desc || '').slice(0, 80))}</td><td>${esc(c.severity)}</td><td>${esc(c.owner)}</td><td>${dmy(c.due)}</td><td>${capaOverdue(c) ? chip('Overdue') : chip(c.status || 'Open')}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No CAPA records.</td></tr>'}
+    </tbody></table></div></div>`;
+  $('#cfD').onchange = e => { CF.dept = e.target.value; render(); };
+  $('#cfS').onchange = e => { CF.status = e.target.value; render(); };
+  document.querySelectorAll('[data-capaid]').forEach(r => r.onclick = () => openCapaForm(r.dataset.capaid));
+  const n = $('#cNew'); if (n) n.onclick = () => openCapaForm(null, {});
+  $('#cCsv').onclick = () => downloadCSV('capa-log.csv', [['No', 'Date', 'Month', 'Department', 'Source (gate / KPI)', 'Batch / Lot', 'Non-conformance description', 'Severity', 'Immediate containment', 'Root cause', 'Corrective action', 'Preventive action', 'Owner', 'Due date', 'Verification', 'Status', 'Closed on'],
+    ...list.map(c => [c.no, dmy(c.date), c.month, deptName(c.dept), c.source, c.batch, c.desc, c.severity, c.containment, c.rootCause, c.corrective, c.preventive, c.owner, dmy(c.due), c.verification, c.status, dmy(c.closedDate)])]);
+};
+function openCapaForm(id, preset) {
+  const doc = id ? S.docs.capa[id] : null;
+  const depts = deptList().filter(d => canEditDept(d.code));
+  const c = doc ? clone(doc.data) : {date: todayISO(), month: todayISO().slice(0, 7), status: 'Open', severity: 'Minor', ...preset};
+  const dept = doc ? doc.dept : (preset && preset.dept) || (depts[0] && depts[0].code);
+  const ed = doc ? canEditDept(doc.dept) : depts.length > 0; const ro = ed ? '' : 'disabled';
+  const F = (k, l, type, opts) => `<label class="f"><span>${l}</span>${type === 'ta' ? `<textarea class="in" name="${k}" ${ro}>${esc(c[k])}</textarea>` : type === 'sel' ? `<select class="in" name="${k}" ${ro}>${opts.map(o => `<option ${c[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` : `<input class="in" name="${k}" type="${type || 'text'}" value="${esc(c[k])}" ${ro}>`}</label>`;
+  modal(`<h3>${doc ? esc(c.no) : t('New CAPA')} ${doc ? chip(c.status) : ''}</h3>
+    <div class="grid g3">${F('date', 'Date', 'date')}${F('month', 'Month', 'month')}<label class="f"><span>${t('Department')}</span><select class="in" name="dept" ${doc ? 'disabled' : ro}>${(doc ? deptList() : depts).map(d => `<option value="${esc(d.code)}" ${d.code === dept ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select></label></div>
+    <div class="grid g3">${F('source', 'Source (gate / KPI)')}${F('batch', 'Batch / Lot')}${F('severity', 'Severity', 'sel', ['Minor', 'Major', 'Critical'])}</div>
+    ${F('desc', 'Non-conformance description', 'ta')}${F('containment', 'Immediate containment', 'ta')}${F('rootCause', 'Root cause', 'ta')}
+    <div class="grid g2">${F('corrective', 'Corrective action', 'ta')}${F('preventive', 'Preventive action', 'ta')}</div>
+    <div class="grid g3">${F('owner', 'Owner')}${F('due', 'Due date', 'date')}${F('status', t('Status'), 'sel', ['Open', 'In progress', 'Closed'])}</div>
+    <div class="grid g2">${F('verification', 'Verification (who checked, how)')}${F('closedDate', 'Closed on', 'date')}</div>
+    ${c.link ? `<div class="small muted">Linked scorecard: <a href="#/scorecard/${esc(c.link)}">${esc(c.link)}</a></div>` : ''}
+    <div id="capaErr" class="err hide"></div>
+    <div class="row" style="margin-top:12px">${doc && isAdmin() ? `<button class="btn d" id="cxDel">${t('Delete')}</button>` : ''}<button class="btn" id="cxPrint">${t('Print')}</button><span class="sp"></span><button class="btn" id="cxC">${t('Close')}</button>${ed ? `<button class="btn p" id="cxS">${t('Save')}</button>` : ''}</div>`, box => {
+    box.querySelector('#cxC').onclick = () => { closeModal(); if (parseHash().v === 'capa' && parseHash().arg) go('#/capa'); };
+    const read = () => { const o = {...c}; box.querySelectorAll('[name]').forEach(el => { if (el.name !== 'dept') o[el.name] = el.value; }); return o; };
+    box.querySelector('#cxPrint').onclick = () => { const o = read(); outputDoc(letterhead('CORRECTIVE & PREVENTIVE ACTION (CAPA)', o.no || 'new') + `<table>${[['Date', dmy(o.date)], ['Month', o.month], ['Department', deptName(dept)], ['Source', o.source], ['Batch / Lot', o.batch], ['Severity', o.severity], ['Non-conformance', o.desc], ['Immediate containment', o.containment], ['Root cause', o.rootCause], ['Corrective action', o.corrective], ['Preventive action', o.preventive], ['Owner', o.owner], ['Due date', dmy(o.due)], ['Verification', o.verification], ['Status', o.status], ['Closed on', dmy(o.closedDate)]].map(([k, v]) => `<tr><th style="width:28%">${k}</th><td>${esc(v).replace(/\n/g, '<br>')}</td></tr>`).join('')}</table><table class="sig"><tr><td>Raised by<br><br><br>Name / Date:</td><td>Verified by (QA)<br><br><br>Name / Date:</td><td>Closed by<br><br><br>Name / Date:</td></tr></table>`, 'CAPA'); };
+    const sv = box.querySelector('#cxS'); if (sv) sv.onclick = async () => {
+      const o = read(); const d2 = doc ? doc.dept : box.querySelector('[name=dept]').value; const err = box.querySelector('#capaErr');
+      const bad = !o.desc ? 'Describe the non-conformance.' : o.status === 'Closed' && (!o.rootCause || !o.corrective || !o.verification) ? 'Before closing: fill in root cause, corrective action and verification.' : '';
+      if (bad) { err.textContent = bad; err.classList.remove('hide'); return; }
+      if (o.status === 'Closed' && !o.closedDate) o.closedDate = todayISO();
+      try { const r = await save('capa', id || newId('C'), d2, o, doc ? doc.updated_at : null); closeModal(); toast('Saved ' + r.data.no); if (parseHash().v === 'capa') go('#/capa'); render(); }
+      catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); }
+    };
+    const dl = box.querySelector('#cxDel'); if (dl) dl.onclick = async () => { if (!confirm('Delete ' + c.no + '?')) return; try { await del('capa', id); closeModal(); go('#/capa'); render(); } catch (e) { toast(errMsg(e), true); } };
+  });
+}
+
+/* =================================================================== staff */
+let STF = {q: '', dept: '', inactive: false};
+VIEWS.staff = function () {
+  const list = staffList().filter(s => (STF.inactive || s.active !== false) && (!STF.dept || s.dept === STF.dept) && (!STF.q || (s.name + s.code + (s.short || '')).toLowerCase().includes(STF.q.toLowerCase())));
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Staff')}</h2><div class="sub">${isAdmin() ? 'HR keeps this list. Employee ID is the key used by appraisals and scorecards.' : 'Staff in your department(s).'}</div></div>
+    <div class="row">${isAdmin() ? `<button class="btn p" id="stNew">+ ${t('Add staff')}</button>` : ''}<button class="btn" id="stCsv">${t('Export CSV')}</button></div></div>
+    <div class="card"><div class="row" style="margin-bottom:12px"><input class="in" style="max-width:240px" id="stQ" placeholder="${t('Search')}…" value="${esc(STF.q)}">
+    <select class="in" style="width:auto" id="stD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${deptList().map(d => `<option value="${esc(d.code)}" ${STF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
+    <label class="small"><input type="checkbox" id="stI" ${STF.inactive ? 'checked' : ''}> show inactive</label><span class="sp"></span><span class="small muted">${list.length} staff</span></div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>Short name</th><th>${t('Position')}</th><th>${t('Department')}</th><th>Appraised under</th><th>Immediate superior</th><th>Scorecard</th><th>Active</th></tr></thead><tbody>
+    ${list.map(s => `<tr class="${isAdmin() ? 'click' : ''}" data-st="${esc(s.code)}"><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.short)}</td><td>${esc(s.position)}</td><td>${esc(deptName(s.dept))}</td><td>${esc(deptName(s.apprGroup || s.dept))}</td><td>${esc(s.superior)}</td><td>${s.scorecard ? '✔' : ''}</td><td>${s.active === false ? 'No' : 'Yes'}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+  $('#stQ').oninput = e => { STF.q = e.target.value; clearTimeout(STF._t); STF._t = setTimeout(() => { render(); const q = $('#stQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
+  $('#stD').onchange = e => { STF.dept = e.target.value; render(); };
+  $('#stI').onchange = e => { STF.inactive = e.target.checked; render(); };
+  if (isAdmin()) { document.querySelectorAll('[data-st]').forEach(r => r.onclick = () => staffForm(r.dataset.st)); $('#stNew').onclick = () => staffForm(null); }
+  $('#stCsv').onclick = () => downloadCSV('staff.csv', [['Employee ID', 'Name', 'Short name', 'Position', 'Department', 'Appraised under', 'Immediate superior', 'On scorecard', 'Active'], ...list.map(s => [s.code, s.name, s.short, s.position, deptName(s.dept), deptName(s.apprGroup || s.dept), s.superior, s.scorecard ? 'Yes' : 'No', s.active === false ? 'No' : 'Yes'])]);
+};
+function staffForm(code) {
+  const doc = code ? S.docs.staff[code] : null; const s = doc ? clone(doc.data) : {active: true, scorecard: false};
+  const dsel = (name, v) => `<select class="in" name="${name}">${deptList().map(d => `<option value="${esc(d.code)}" ${v === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>`;
+  modal(`<h3>${doc ? esc(s.name) : t('Add staff')}</h3>
+    <div class="grid g2"><label class="f"><span>Employee ID</span><input class="in" name="code" value="${esc(s.code)}" ${doc ? 'readonly' : ''} placeholder="GFBX00"></label><label class="f"><span>Short name (scorecard column)</span><input class="in" name="short" value="${esc(s.short)}"></label></div>
+    <label class="f"><span>Full name</span><input class="in" name="name" value="${esc(s.name)}"></label>
+    <div class="grid g2"><label class="f"><span>${t('Position')}</span><input class="in" name="position" value="${esc(s.position)}"></label><label class="f"><span>Immediate superior</span><input class="in" name="superior" value="${esc(s.superior)}"></label></div>
+    <div class="grid g2"><label class="f"><span>Home department (scorecard)</span>${dsel('dept', s.dept)}</label><label class="f"><span>Appraised under (who can see the appraisal)</span>${dsel('apprGroup', s.apprGroup || s.dept)}</label></div>
+    <div class="row"><label><input type="checkbox" name="scorecard" ${s.scorecard ? 'checked' : ''}> On the monthly scorecard</label><label><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}> Active</label></div>
+    <div class="small muted" style="margin:8px 0">Tip: put supervisors/HODs under “Supervisors” so they do not see their own appraisal.</div>
+    <div id="stErr" class="err hide"></div>
+    <div class="row" style="margin-top:12px">${doc ? `<button class="btn d" id="stDel">${t('Delete')}</button>` : ''}<span class="sp"></span><button class="btn" id="stC">${t('Cancel')}</button><button class="btn p" id="stS">${t('Save')}</button></div>`, box => {
+    box.querySelector('#stC').onclick = closeModal;
+    box.querySelector('#stS').onclick = async () => {
+      const o = {...s}; box.querySelectorAll('[name]').forEach(el => o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim());
+      o.code = o.code.toUpperCase(); const err = box.querySelector('#stErr');
+      if (!/^[A-Z0-9-]{3,12}$/.test(o.code) || !o.name) { err.textContent = 'Employee ID (letters/numbers) and full name are required.'; err.classList.remove('hide'); return; }
+      if (!doc && S.docs.staff[o.code]) { err.textContent = 'This Employee ID already exists.'; err.classList.remove('hide'); return; }
+      try { await save('staff', o.code, o.dept, o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); render(); } catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); }
+    };
+    const d = box.querySelector('#stDel'); if (d) d.onclick = async () => { if (!confirm('Delete ' + s.name + '? (Tip: untick Active instead to keep history.)')) return; try { await del('staff', code); closeModal(); render(); } catch (e) { toast(errMsg(e), true); } };
+  });
+}
+
+/* =================================================================== settings (Admin) */
+let SET_TAB = 'depts', SET_DEPT = null;
+VIEWS.settings = function () {
+  if (!isAdmin()) { go('#/dashboard'); return; }
+  const tabs = [['depts', 'Departments & scorecard templates'], ['appraisal', 'Appraisal form & rating'], ['backup', 'Backup']];
+  let body = '';
+  if (SET_TAB === 'depts') {
+    const ds = deptList(); if (!SET_DEPT || !S.docs.dept[SET_DEPT]) SET_DEPT = ds[0] && ds[0].code;
+    if (!W || W._key[0] !== 'dept' || W._key[1] !== SET_DEPT) { const d = S.docs.dept[SET_DEPT]; W = clone(d.data); W._key = ['dept', SET_DEPT]; W._base = d.updated_at; DIRTY = false; }
+    const sum = a => (a || []).reduce((x, y) => x + (N(y.weight) || 0), 0);
+    const tbl = (key, cols, title, hint) => `<div class="card"><div class="row"><h3 style="margin:0">${title}</h3><span class="small muted">${hint || ''}</span><span class="sp"></span><button class="btn sm" data-add="${key}">+ Row</button></div>
+      <div class="tbl-wrap" style="margin-top:10px"><table class="t"><thead><tr>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${(W[key] || []).map((r, i) => `<tr>${cols.map(([f, , type, opts]) => `<td>${type === 'chk' ? `<input type="checkbox" data-b="${key}.${i}.${f}" ${r[f] ? 'checked' : ''}>` : type === 'sel' ? `<select class="in" data-b="${key}.${i}.${f}">${opts.map(o => `<option ${r[f] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` : `<input class="in ${type === 'n' ? 'num' : ''}" ${type === 'n' ? 'type="number" step="any" data-n="1"' : ''} data-b="${key}.${i}.${f}" value="${esc(r[f])}">`}</td>`).join('')}<td><button class="btn sm d" data-del="${key}:${i}">✕</button></td></tr>`).join('')}
+      </tbody></table></div></div>`;
+    body = `<div class="tabs">${ds.map(d => `<button data-sd="${esc(d.code)}" class="${d.code === SET_DEPT ? 'on' : ''}">${esc(d.code)}</button>`).join('')}<button data-sd="__new">+ Department</button></div>
+      <div class="card"><div class="grid g4"><label class="f"><span>Name (English)</span><input class="in" data-b="name" value="${esc(W.name)}"></label><label class="f"><span>Name (BM)</span><input class="in" data-b="bm" value="${esc(W.bm)}"></label>
+      <label class="f"><span>Sort order</span><input class="in" type="number" data-b="order" data-n="1" value="${esc(W.order)}"></label><label class="f"><span>&nbsp;</span><label><input type="checkbox" data-b="scorecard" ${W.scorecard ? 'checked' : ''}> Uses monthly scorecard</label></label></div>
+      ${W.note ? `<div class="small muted">${esc(W.note)}</div>` : ''}</div>
+      ${W.scorecard ? `<div class="info">These are the defaults copied into each <b>new</b> month. Months already started keep their own copy (change those on the month itself).</div>
+      <div class="card"><h3>Policy</h3><div class="grid g4">
+        <label class="f"><span>Doc No</span><input class="in" data-b="docNo" value="${esc(W.docNo)}"></label>
+        <label class="f"><span>Standard month hours (default)</span><input class="in" type="number" step="any" data-b="stdHours" data-n="1" value="${esc(W.stdHours)}"></label>
+        <label class="f"><span>Contribution cap</span><input class="in" type="number" step="0.01" data-b="cap" data-n="1" value="${esc(W.cap)}"></label>
+        <label class="f"><span>Gate floor</span><input class="in" type="number" step="0.05" data-b="floor" data-n="1" value="${esc(W.floor)}"></label>
+        <label class="f"><span>Base incentive (RM)</span><input class="in" type="number" step="1" data-b="base" data-n="1" value="${esc(W.base)}"></label>
+        <label class="f"><span>Credited hours</span><select class="in" data-b="creditRule"><option value="all" ${W.creditRule !== 'worked' ? 'selected' : ''}>Worked + leave + OT</option><option value="worked" ${W.creditRule === 'worked' ? 'selected' : ''}>Worked only</option></select></label></div></div>
+      ${tbl('gate', [['code', 'Code'], ['item', 'Item'], ['critical', 'Critical?', 'chk']], 'Tier 0 · Compliance gate items')}
+      ${tbl('kpis', [['code', 'Code'], ['name', 'KPI'], ['unit', 'Unit'], ['dir', 'Direction', 'sel', ['Higher', 'Lower']], ['target', 'Target', 'n'], ['threshold', 'Threshold', 'n'], ['weight', 'Weight', 'n']], 'Tier 1 · Productivity KPIs', `weights total <b id="wk">${fmt(sum(W.kpis), 2)}</b> (should be 0.60)`)}
+      ${tbl('behaviour', [['code', 'Code'], ['name', 'Criterion'], ['weight', 'Weight', 'n']], 'Tier 2 · Behaviour criteria', `weights total <b id="wb">${fmt(sum(W.behaviour), 2)}</b> (should be 0.40)`)}` : ''}
+      <div class="sticky-actions row"><button class="btn p" id="dSave">${t('Save')} ${esc(SET_DEPT)}</button></div>`;
+  } else if (SET_TAB === 'appraisal') {
+    if (!W || W._key[0] !== 'config') { const d = S.docs.config.appraisal; W = clone(d.data); W._key = ['config', 'appraisal']; W._base = d.updated_at; DIRTY = false; }
+    body = `<div class="info">Weights and bands are copied into each appraisal when it is created, so changing them here does not change past appraisals. Criteria wording changes show everywhere.</div>
+      <div class="card"><h3>Score weighting</h3><div class="grid g4"><label class="f"><span>HOD / HR rating weight</span><input class="in" type="number" step="0.05" data-b="hodWeight" data-n="1" value="${W.hodWeight}"></label><label class="f"><span>Self rating weight</span><input class="in" type="number" step="0.05" data-b="selfWeight" data-n="1" value="${W.selfWeight}"></label></div></div>
+      ${W.kras.map((k, ki) => `<div class="card"><div class="grid g3"><label class="f"><span>Key Results Area</span><input class="in" data-b="kras.${ki}.name" value="${esc(k.name)}"></label><label class="f"><span>BM</span><input class="in" data-b="kras.${ki}.bm" value="${esc(k.bm)}"></label><label class="f"><span>Weight</span><input class="in" type="number" step="0.05" data-b="kras.${ki}.weight" data-n="1" value="${k.weight}"></label></div>
+        ${k.items.map((it, ii) => `<div class="grid g2"><input class="in" data-b="kras.${ki}.items.${ii}.en" value="${esc(it.en)}" style="margin-bottom:6px"><input class="in" data-b="kras.${ki}.items.${ii}.bm" value="${esc(it.bm)}" style="margin-bottom:6px"></div>`).join('')}</div>`).join('')}
+      <div class="small muted" style="margin:-6px 0 14px">KRA weights total <b id="wkra">${fmt(W.kras.reduce((a, k) => a + (+k.weight || 0), 0), 2)}</b> (must be 1.00)</div>
+      <div class="card"><h3>Rating bands &amp; increment / bonus guide</h3><div class="note">${esc(W.guideNote || '')}</div><div class="tbl-wrap"><table class="t"><thead><tr><th>Rating</th><th>BM</th><th>Minimum score</th><th>Increment guide</th><th>Bonus (months)</th><th>Goes into PIP</th></tr></thead><tbody>
+      ${W.bands.map((b, bi) => `<tr><td><input class="in" data-b="bands.${bi}.name" value="${esc(b.name)}"></td><td><input class="in" data-b="bands.${bi}.bm" value="${esc(b.bm)}"></td><td><input class="in num" type="number" step="0.01" data-b="bands.${bi}.min" data-n="1" value="${b.min}"></td><td><input class="in num" type="number" step="0.005" data-b="bands.${bi}.incr" data-n="1" value="${b.incr}"></td><td><input class="in num" type="number" step="0.5" data-b="bands.${bi}.bonus" data-n="1" value="${b.bonus}"></td><td><input type="checkbox" data-b="bands.${bi}.pip" ${b.pip ? 'checked' : ''}></td></tr>`).join('')}
+      </tbody></table></div><div class="small muted" style="margin-top:6px">Increment is a fraction (0.06 = 6%).</div></div>
+      <div class="sticky-actions row"><button class="btn p" id="apSave">${t('Save')}</button></div>`;
+  } else {
+    body = `<div class="card"><h3>Backup</h3><p>Download every record you can see as one JSON file (keep it somewhere safe, e.g. SharePoint HR folder).</p><button class="btn p" id="bkGo">Download backup</button></div>`;
+  }
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Settings')}</h2></div></div><div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${SET_TAB === k ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`;
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (DIRTY && !confirm('Discard unsaved changes?')) return; SET_TAB = b.dataset.tab; W = null; DIRTY = false; render(); });
+  if (SET_TAB === 'depts') {
+    document.querySelectorAll('[data-sd]').forEach(b => b.onclick = async () => {
+      if (DIRTY && !confirm('Discard unsaved changes?')) return;
+      if (b.dataset.sd === '__new') { const code = (prompt('New department code (e.g. RND):') || '').trim().toUpperCase(); if (!/^[A-Z0-9]{2,8}$/.test(code)) return; if (S.docs.dept[code]) { toast('Exists'); return; }
+        try { await save('dept', code, null, {code, name: code, bm: '', scorecard: false, order: deptList().length, gate: [], kpis: [], behaviour: [], stdHours: 186.5, cap: 1.1, floor: 0, base: 0, creditRule: 'all'}); SET_DEPT = code; } catch (e) { toast(errMsg(e), true); } }
+      else SET_DEPT = b.dataset.sd;
+      W = null; DIRTY = false; render(); });
+    bindInputs($('#main'), () => { const wk = $('#wk'), wb = $('#wb'); const s = a => (a || []).reduce((x, y) => x + (N(y.weight) || 0), 0); if (wk) wk.textContent = fmt(s(W.kpis), 2); if (wb) wb.textContent = fmt(s(W.behaviour), 2); });
+    document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const k = b.dataset.add; (W[k] = W[k] || []).push(k === 'gate' ? {code: '', item: '', critical: true} : k === 'kpis' ? {code: '', name: '', unit: '', dir: 'Higher', target: null, threshold: null, weight: 0} : {code: '', name: '', weight: 0}); DIRTY = true; keepRender(); });
+    document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.del.split(':'); W[k].splice(+i, 1); DIRTY = true; keepRender(); });
+    $('#dSave').onclick = async () => { try { await save('dept', SET_DEPT, null, W, W._base); W = null; DIRTY = false; toast('Saved'); render(); } catch (e) { toast(errMsg(e), true); } };
+  } else if (SET_TAB === 'appraisal') {
+    bindInputs($('#main'), () => { $('#wkra').textContent = fmt(W.kras.reduce((a, k) => a + (+k.weight || 0), 0), 2); });
+    $('#apSave').onclick = async () => {
+      const tot = W.kras.reduce((a, k) => a + (+k.weight || 0), 0);
+      if (Math.abs(tot - 1) > 1e-6) { toast('KRA weights must total 1.00 (now ' + fmt(tot) + ')', true); return; }
+      if (Math.abs(W.hodWeight + W.selfWeight - 1) > 1e-6) { toast('HOD + self weights must total 1.00', true); return; }
+      try { await save('config', 'appraisal', null, W, W._base); W = null; DIRTY = false; toast('Saved'); render(); } catch (e) { toast(errMsg(e), true); } };
+  } else {
+    $('#bkGo').onclick = () => { const blob = new Blob([JSON.stringify({exported: new Date().toISOString(), docs: S.docs}, null, 1)], {type: 'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `gfb-staff-performance-backup-${todayISO()}.json`; a.click(); };
+  }
+};
+function keepRender() { VIEWS.settings(); }
+
+/* =================================================================== users (Admin) */
+VIEWS.users = async function () {
+  if (!isAdmin()) { go('#/dashboard'); return; }
+  $('#main').innerHTML = '<div class="loading">Loading users…</div>';
+  let users = [], access = [];
+  try { [users, access] = await Promise.all([rpc('admin_list', {p_what: 'users'}), rpc('admin_list', {p_what: 'access', p_limit: 100})]); } catch (e) { $('#main').innerHTML = `<div class="err">${esc(errMsg(e))}</div>`; return; }
+  const codes = deptList().map(d => d.code);
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Users')}</h2><div class="sub">Who can sign in and what they can do</div></div></div>
+  <div class="info"><b>To add a person:</b> Supabase dashboard → <b>Authentication</b> → <b>Users</b> → <b>Add user</b> → <b>Create new user</b> → type email + password, tick <b>Auto Confirm User</b> → <b>Create user</b>. They then appear below as <i>Pending</i>; set the role and department(s) here and click Save.<br>
+  <b>Roles:</b> Admin = HR, sees and approves everything, changes settings · HOD = scores appraisals/scorecards/CAPA for the ticked departments, cannot approve · Viewer = read only for the ticked departments · Pending = no access.</div>
+  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Departments</th><th>Active</th><th></th></tr></thead><tbody>
+  ${users.map((u, i) => `<tr data-u="${i}"><td>${esc(u.email)}</td><td><input class="in" name="name" value="${esc(u.display_name)}"></td>
+    <td><select class="in" name="role">${['Admin', 'HOD', 'Viewer', 'Pending'].map(r => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+    <td>${codes.map(c => `<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" name="d" value="${esc(c)}" ${(u.depts || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</td>
+    <td><input type="checkbox" name="active" ${u.active ? 'checked' : ''}></td><td><button class="btn sm p" data-save="${i}">${t('Save')}</button></td></tr>`).join('')}
+  </tbody></table></div></div>
+  <div class="card"><h3>Recent sign-ins <small>· last 100</small></h3><div class="tbl-wrap" style="max-height:340px"><table class="t"><thead><tr><th>When</th><th>Email</th><th>Event</th><th>Device</th></tr></thead><tbody>
+  ${access.map(a => `<tr><td>${dmyt(a.at)}</td><td>${esc(a.email)}</td><td>${esc(a.event)}</td><td class="small muted">${esc((a.device || '').slice(0, 90))}</td></tr>`).join('')}</tbody></table></div></div>`;
+  document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.save; const tr = document.querySelector(`[data-u="${i}"]`); const u = users[i];
+    const p = {p_uid: u.uid, p_role: tr.querySelector('[name=role]').value, p_depts: [...tr.querySelectorAll('[name=d]:checked')].map(x => x.value), p_name: tr.querySelector('[name=name]').value.trim(), p_active: tr.querySelector('[name=active]').checked};
+    try { await rpc('set_user', p); toast('Saved ' + u.email); if (u.uid === S.me.uid) { await sync(true); nav(); } } catch (e) { toast(errMsg(e), true); }
+  });
+};
+
+/* =================================================================== audit (Admin) */
+VIEWS.audit = async function () {
+  if (!isAdmin()) { go('#/dashboard'); return; }
+  $('#main').innerHTML = '<div class="loading">Loading…</div>';
+  let rows = []; try { rows = await rpc('admin_list', {p_what: 'audit', p_limit: 500}); } catch (e) { $('#main').innerHTML = `<div class="err">${esc(errMsg(e))}</div>`; return; }
+  const what = r => { if (r.coll === 'user') return 'User access changed: ' + esc(JSON.stringify(r.after)); if (r.coll === 'import') return 'Bulk import'; const a = r.after || r.before || {};
+    const label = a.name || a.no || a.month || r.doc_id; const ch = []; if (r.before && r.after) { if (r.before.status !== r.after.status) ch.push(`status ${esc(r.before.status)} → ${esc(r.after.status)}`); } return esc(label) + (ch.length ? ' · ' + ch.join(', ') : ''); };
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Audit trail')}</h2><div class="sub">Every save and delete, newest first (last 500)</div></div></div>
+  <div class="card"><div class="tbl-wrap" style="max-height:70vh"><table class="t"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record type</th><th>Record</th></tr></thead><tbody>
+  ${rows.map(r => `<tr><td>${dmyt(r.at)}</td><td>${esc(r.email)}</td><td>${esc(r.action)}</td><td>${esc(r.coll)}</td><td>${what(r)}</td></tr>`).join('')}</tbody></table></div></div>`;
+};
+
+/* =================================================================== auth & start */
+async function boot() {
+  applyStaticLang();
+  if (!CFG.url || !CFG.key) { $('#login').classList.remove('hide'); $('#loginErr').textContent = 'config.js is missing the Supabase URL/key.'; $('#loginErr').classList.remove('hide'); return; }
+  const {data: {session}} = await sb.auth.getSession();
+  if (session) await enter('app-open'); else $('#login').classList.remove('hide');
+}
+async function enter(event) {
+  try {
+    await sync(true); S.ready = true;
+    rpc('log_access', {p_event: event, p_device: navigator.userAgent}).catch(() => {});
+    $('#login').classList.add('hide'); $('#app').classList.remove('hide');
+    render(); startSync();
+  } catch (e) {
+    console.error(e); await sb.auth.signOut().catch(() => {});
+    $('#app').classList.add('hide'); $('#login').classList.remove('hide');
+    $('#loginErr').textContent = 'Could not load data: ' + errMsg(e); $('#loginErr').classList.remove('hide');
+  }
+}
+async function signOut() {
+  if (DIRTY && !confirm('You have unsaved changes. Sign out anyway?')) return;
+  try { await rpc('log_access', {p_event: 'sign-out', p_device: navigator.userAgent}); } catch (e) {}
+  clearInterval(SYNC_T); await sb.auth.signOut(); DIRTY = false; W = null; S.ready = false; location.hash = ''; location.reload();
+}
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault(); const err = $('#loginErr'); err.classList.add('hide');
+  let email = $('#lgEmail').value.trim(); if (email && !email.includes('@')) email += '@gfbfood.com';
+  const btn = $('#lgBtn'); btn.disabled = true;
+  const {error} = await sb.auth.signInWithPassword({email, password: $('#lgPass').value.trim()});
+  btn.disabled = false;
+  if (error) { err.textContent = (LANG === 'bm' ? 'Gagal log masuk: ' : 'Sign-in failed: ') + error.message; err.classList.remove('hide'); return; }
+  await enter('sign-in');
+};
+$('#lgShow').onclick = () => { const p = $('#lgPass'); p.type = p.type === 'password' ? 'text' : 'password'; };
+$('#langLogin').onclick = e => { e.preventDefault(); LANG = LANG === 'bm' ? 'en' : 'bm'; localStorage.setItem('gfbkpi_lang', LANG); $('#langLogin').textContent = LANG === 'bm' ? 'English' : 'Bahasa Malaysia'; applyStaticLang(); };
+$('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+boot();
+</script>
+</body>
+</html>
