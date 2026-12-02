@@ -1505,6 +1505,10 @@ VIEWS.users = async function () {
   });
 };
 
+const APP_URL = location.origin + location.pathname;
+const signInMsg = (email, pw) => `GFB Staff Performance\nLink: ${APP_URL}\nUsername: ${email.endsWith('@gfbfood.com') ? email.split('@')[0] : email}\nPassword: ${pw}\nOpen the link in Chrome or Edge (PC or phone). No email will be sent. Please keep this password private.`;
+const copyBtn = (id, text) => `<button class="btn sm" id="${id}" data-copy="${esc(text)}">📋 Copy sign-in message (for WhatsApp)</button>`;
+function bindCopy(root) { root.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied ✔'; } catch (e) { prompt('Copy this message:', b.dataset.copy); } }); }
 async function adminUsers(body) {
   const {data, error} = await sb.functions.invoke('admin-users', {body});
   if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) {} throw new Error(m); }
@@ -1534,7 +1538,7 @@ function userForm(codes) {
       if (body.role === 'HOD' && !body.depts.length) { err.textContent = 'Tick at least one department for a HOD.'; err.classList.remove('hide'); return; }
       q('#nuGo').disabled = true;
       try { const r = await adminUsers(body);
-        q('#nuOk').innerHTML = `Account created ✔<br>Sign-in: <b>${esc(r.email)}</b> (or just <b>${esc(r.email.split('@')[0])}</b> if @gfbfood.com)<br>Password: <b>${esc(body.password)}</b><br><span class="small">Copy these now and pass them to the person privately.</span>`;
+        q('#nuOk').innerHTML = `Account created ✔<br>Sign-in: <b>${esc(r.email)}</b> (or just <b>${esc(r.email.split('@')[0])}</b> if @gfbfood.com)<br>Password: <b>${esc(body.password)}</b><br><span class="small">No email is sent. Pass these to the person privately.</span><br>${copyBtn('nuCopy', signInMsg(r.email, body.password))}`; bindCopy(q('#nuOk'));
         q('#nuOk').classList.remove('hide'); q('#nuGo').classList.add('hide'); toast('User created');
       } catch (e) { err.textContent = e.message; err.classList.remove('hide'); q('#nuGo').disabled = false; }
     };
@@ -1549,7 +1553,7 @@ function resetPw(u) {
     q('#rpGen').onclick = () => q('#rpPw').value = genPw();
     q('#rpC').onclick = closeModal;
     q('#rpGo').onclick = async () => { q('#rpGo').disabled = true;
-      try { await adminUsers({action: 'reset_password', uid: u.uid, password: q('#rpPw').value.trim()}); q('#rpOk').innerHTML = `Password changed ✔ New password: <b>${esc(q('#rpPw').value.trim())}</b>`; q('#rpOk').classList.remove('hide'); q('#rpGo').classList.add('hide'); }
+      try { await adminUsers({action: 'reset_password', uid: u.uid, password: q('#rpPw').value.trim()}); q('#rpOk').innerHTML = `Password changed ✔ New password: <b>${esc(q('#rpPw').value.trim())}</b><br>${copyBtn('rpCopy', signInMsg(u.email, q('#rpPw').value.trim()))}`; bindCopy(q('#rpOk')); q('#rpOk').classList.remove('hide'); q('#rpGo').classList.add('hide'); }
       catch (e) { q('#rpErr').textContent = e.message; q('#rpErr').classList.remove('hide'); q('#rpGo').disabled = false; } };
   });
 }
@@ -1596,7 +1600,7 @@ $('#loginForm').onsubmit = async e => {
   const btn = $('#lgBtn'); btn.disabled = true;
   const {error} = await sb.auth.signInWithPassword({email, password: $('#lgPass').value.trim()});
   btn.disabled = false;
-  if (error) { err.textContent = (LANG === 'bm' ? 'Gagal log masuk: ' : 'Sign-in failed: ') + error.message; err.classList.remove('hide'); return; }
+  if (error) { err.textContent = /invalid login/i.test(error.message) ? (LANG === 'bm' ? 'Nama pengguna atau kata laluan salah. Nama pengguna ialah bahagian sebelum @gfbfood.com (cth. fairuzj). Minta HR set semula kata laluan jika lupa.' : 'Wrong username or password. Your username is the part before @gfbfood.com (e.g. fairuzj). Ask HR to reset your password if you forgot it.') : (LANG === 'bm' ? 'Gagal log masuk: ' : 'Sign-in failed: ') + error.message; err.classList.remove('hide'); return; }
   await enter('sign-in');
 };
 $('#lgShow').onclick = () => { const p = $('#lgPass'); p.type = p.type === 'password' ? 'text' : 'password'; };
