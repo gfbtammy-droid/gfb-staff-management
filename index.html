@@ -1547,13 +1547,15 @@ function userForm(codes) {
 function resetPw(u) {
   modal(`<h3>Reset password</h3><p>${esc(u.display_name || '')} · ${esc(u.email)}</p>
     <label class="f"><span>New password (min. 8 characters)</span><div class="row" style="flex-wrap:nowrap"><input class="in" id="rpPw" value="${genPw()}"><button class="btn sm" id="rpGen" type="button">New</button></div></label>
+    <div class="small muted" id="rpHint">This is only a suggestion. The password changes when you press <b>Set password</b>.</div>
     <div id="rpErr" class="err hide"></div><div id="rpOk" class="info hide"></div>
     <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="rpC">${t('Close')}</button><button class="btn p" id="rpGo">Set password</button></div>`, box => {
     const q = s => box.querySelector(s);
     q('#rpGen').onclick = () => q('#rpPw').value = genPw();
-    q('#rpC').onclick = closeModal;
+    let done = false;
+    q('#rpC').onclick = () => { if (!done && !confirm('The password has NOT been changed yet. Close without changing it?')) return; closeModal(); };
     q('#rpGo').onclick = async () => { q('#rpGo').disabled = true;
-      try { await adminUsers({action: 'reset_password', uid: u.uid, password: q('#rpPw').value.trim()}); q('#rpOk').innerHTML = `Password changed ✔ New password: <b>${esc(q('#rpPw').value.trim())}</b><br>${copyBtn('rpCopy', signInMsg(u.email, q('#rpPw').value.trim()))}`; bindCopy(q('#rpOk')); q('#rpOk').classList.remove('hide'); q('#rpGo').classList.add('hide'); }
+      try { await adminUsers({action: 'reset_password', uid: u.uid, password: q('#rpPw').value.trim()}); q('#rpOk').innerHTML = `Password changed ✔ New password: <b>${esc(q('#rpPw').value.trim())}</b><br>${copyBtn('rpCopy', signInMsg(u.email, q('#rpPw').value.trim()))}`; bindCopy(q('#rpOk')); q('#rpOk').classList.remove('hide'); q('#rpGo').classList.add('hide'); q('#rpHint').classList.add('hide'); q('#rpPw').disabled = true; done = true; }
       catch (e) { q('#rpErr').textContent = e.message; q('#rpErr').classList.remove('hide'); q('#rpGo').disabled = false; } };
   });
 }
