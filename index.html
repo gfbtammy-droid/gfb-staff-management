@@ -1194,7 +1194,6 @@ function printCase(c, doc) {
   const title = att ? 'BORANG PENGURUSAN TATATERTIB (ISU KEHADIRAN)<br>EMPLOYEE DISCIPLINARY MANAGEMENT FORM (ATTENDANCE ISSUE)' : 'BORANG PENGURUSAN TATATERTIB<br>EMPLOYEE DISCIPLINARY MANAGEMENT FORM';
   const decisionRow = ([en, bm]) => `${bx(c.decision === en)} ${bm} / ${en}`;
   outputDoc(`<style>.hd td{border:1px solid #999}.sec{background:#ece4f8;font-weight:700}.box{height:70px}</style>
-  <div style="text-align:center;font-weight:800;font-size:16px;letter-spacing:.5px;margin-bottom:6px">STAFF SHOW CAUSE LETTER</div>
   <table class="hd"><tr><td style="width:58%"><b>GFB FOOD SDN. BHD.</b><br><b>${title}</b></td><td><b>Rev2607</b><br>Ref: <b>${esc(c.no || 'GFB/HR/EMP/__/____')}</b><br>Date: ${dmy(c.issueDate)}</td></tr></table>
   <table><tr><td class="sec" colspan="2">BUTIRAN PEKERJA / EMPLOYEE DETAILS</td></tr>
     <tr><td style="width:35%">Nama Pekerja / Employee Name</td><td>${blank(c.staffName)}</td></tr><tr><td>No. K/P / IC No. / Passport No.</td><td>&nbsp;</td></tr>
@@ -1295,7 +1294,6 @@ async function wordCase(c) {
   const file = new D.Document({creator: 'GFB Staff Management', title: (c.no || 'Show cause') + ' ' + (c.staffName || ''),
     styles: {default: {document: {run: {font: FONT, size: 19}}}},
     sections: [{properties: {page: {size: {width: 11906, height: 16838}, margin: {top: 850, bottom: 850, left: 850, right: 850, header: 400, footer: 400}}},
-      headers: {default: new D.Header({children: [new D.Paragraph({alignment: D.AlignmentType.CENTER, spacing: {after: 120}, children: [run('STAFF SHOW CAUSE LETTER', {bold: true, size: 28})]})]})},
       footers: {default: new D.Footer({children: [new D.Paragraph({alignment: D.AlignmentType.RIGHT, children: [run((c.no || '') + '   ·   ', {size: 16}),
         new D.TextRun({font: FONT, size: 16, children: ['Page ', D.PageNumber.CURRENT, ' of ', D.PageNumber.TOTAL_PAGES]})]})]})},
       children: body}]});
