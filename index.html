@@ -1364,7 +1364,7 @@ function hForm(id) {
   const hist = (h.history || []).slice().reverse();
   modal(`<h3>${doc ? esc(h.name) : 'Add person to the register'}</h3>
     <div class="grid g2"><label class="f"><span>Staff list</span><select class="in" name="code"><option value="">— not in staff list (agency, contract, other) —</option>${staffOpts}</select></label>
-      <label class="f"><span>Name</span><input class="in" name="name" value="${esc(h.name)}"></label></div>
+      <label class="f"><span>Name</span><input class="in" name="name" style="text-transform:uppercase" value="${esc(h.name)}"></label></div>
     <div class="grid g3"><label class="f"><span>${t('Department')}</span>${dsel}</label><label class="f"><span>Group</span><select class="in" name="group">${H_GROUPS.map(g => `<option ${h.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
       <label class="f"><span>Role (e.g. Cleaner, Operator)</span><input class="in" name="role" value="${esc(h.role)}"></label></div>
     <div class="row" style="gap:18px;margin:6px 0 10px"><label><input type="checkbox" name="foodHandler" ${h.foodHandler ? 'checked' : ''}> Food handler (needs typhoid injection and food handler training)</label>
@@ -1387,6 +1387,7 @@ function hForm(id) {
     q('#hC').onclick = closeModal;
     q('#hSave').onclick = async () => {
       const o = {...h}; box.querySelectorAll('[name]').forEach(el => { if (el.name !== 'dept') o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim(); });
+      o.name = (o.name || '').replace(/\s+/g, ' ').toUpperCase();
       const dept = q('[name=dept]').value; const err = q('#hErr');
       if (!o.name) { err.textContent = 'Name is required.'; err.classList.remove('hide'); return; }
       const nid = doc ? id : (o.code || 'HX' + Date.now().toString(36).toUpperCase());
@@ -1559,7 +1560,7 @@ function staffForm(code) {
   const dsel = (name, v) => `<select class="in" name="${name}">${deptList().map(d => `<option value="${esc(d.code)}" ${v === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>`;
   modal(`<h3>${doc ? esc(s.name) : t('Add staff')}</h3>
     <div class="grid g2"><label class="f"><span>Employee ID</span><input class="in" name="code" value="${esc(s.code)}" ${doc ? 'readonly' : ''} placeholder="GFBX00"></label><label class="f"><span>Short name (scorecard column)</span><input class="in" name="short" value="${esc(s.short)}"></label></div>
-    <label class="f"><span>Full name</span><input class="in" name="name" value="${esc(s.name)}"></label>
+    <label class="f"><span>Full name</span><input class="in" name="name" style="text-transform:uppercase" value="${esc(s.name)}"></label>
     <div class="grid g2"><label class="f"><span>${t('Position')}</span><input class="in" name="position" value="${esc(s.position)}"></label><label class="f"><span>Immediate superior</span><select class="in" name="superior"><option value="">— choose —</option>${(() => { const opts = staffList().filter(x => x.active !== false && x.code !== s.code).sort((a, b) => ((b.grade === 'Managerial' || b.grade === 'Executive') - (a.grade === 'Managerial' || a.grade === 'Executive')) || a.name.localeCompare(b.name)); const cur = (s.superior || '').trim(); const match = opts.find(x => x.name.toUpperCase() === cur.toUpperCase()); return (cur && !match ? `<option selected value="${esc(cur)}">${esc(cur)} (current, not in staff list)</option>` : '') + opts.map(x => `<option value="${esc(x.name)}" ${match && match.code === x.code ? 'selected' : ''}>${esc(x.name)} – ${esc(x.position || x.grade || '')} (${esc(x.dept)})</option>`).join(''); })()}</select></label></div>
     <div class="grid g2"><label class="f"><span>Grade (HR Infotech designation)</span><select class="in" name="grade">${['', 'Operator', 'Officer', 'Executive', 'Managerial'].map(g => `<option ${s.grade === g ? 'selected' : ''} value="${g}">${g || '—'}</option>`).join('')}</select></label><label class="f"><span>Join date</span><input class="in" type="date" name="joinDate" value="${esc(s.joinDate)}"></label></div>
     <div class="grid g2"><label class="f"><span>Home department (scorecard)</span>${dsel('dept', s.dept)}</label><label class="f"><span>Appraised under (who can see the appraisal)</span>${dsel('apprGroup', s.apprGroup || s.dept)}</label></div>
@@ -1571,7 +1572,7 @@ function staffForm(code) {
     box.querySelector('#stC').onclick = closeModal;
     box.querySelector('#stS').onclick = async () => {
       const o = {...s}; box.querySelectorAll('[name]').forEach(el => o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim()); o.scorecard = o.scorecard === 'yes';
-      o.code = o.code.toUpperCase(); if (o.grade === 'Managerial') o.scorecard = false; const err = box.querySelector('#stErr');
+      o.code = o.code.toUpperCase(); o.name = o.name.replace(/\s+/g, ' ').toUpperCase(); if (o.grade === 'Managerial') o.scorecard = false; const err = box.querySelector('#stErr');
       if (!/^[A-Z0-9-]{3,12}$/.test(o.code) || !o.name) { err.textContent = 'Employee ID (letters/numbers) and full name are required.'; err.classList.remove('hide'); return; }
       if (!doc && S.docs.staff[o.code]) { err.textContent = 'This Employee ID already exists.'; err.classList.remove('hide'); return; }
       try { await save('staff', o.code, o.dept, o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); render(); } catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); }
