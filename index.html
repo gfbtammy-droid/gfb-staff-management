@@ -1299,11 +1299,11 @@ VIEWS.health = function () {
       <select class="in" style="width:auto" id="hD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d.code)}" ${HF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
       <input class="in" style="max-width:220px" id="hQ" placeholder="${t('Search')}…" value="${esc(HF.q)}">
       <label class="small"><input type="checkbox" id="hI" ${HF.inactive ? 'checked' : ''}> show inactive</label><span class="sp"></span><span class="small muted">${list.length} shown</span></div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>${t('Name')}</th><th>${t('Department')}</th><th>Group</th><th>Typhoid expiry</th><th></th><th>Food handler training</th><th></th><th>Halal awareness</th><th>Next due</th><th></th><th>Remarks</th></tr></thead><tbody>
-    ${list.map(h => `<tr class="${adm ? 'click' : ''}" data-h="${esc(h.id)}"><td>${esc(h.name)}${h.role ? `<div class="small muted">${esc(h.role)}</div>` : ''}</td><td>${esc(deptName(h.dept))}</td><td class="small">${esc(h.group || '')}</td>
-      <td>${dmy(h.typhoidExp)}</td><td>${hChip(h.ev.ty)}</td><td>${dmy(h.foodHandlerDate)}</td><td>${hChip(h.ev.fh)}</td><td>${dmy(h.halalDate)}</td><td>${dmy(h.ev.halalExp)}</td><td>${hChip(h.ev.ha)}</td><td class="small">${esc(h.remarks || '')}</td></tr>`).join('') || `<tr><td colspan="11" class="muted">${all.length ? 'Nobody matches this filter.' : 'No records yet.'}</td></tr>`}
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>${t('Name')}</th><th>Staff ID</th><th>${t('Department')}</th><th>Group</th><th>Typhoid injection<br>expiry</th><th></th><th>Food handler<br>training date</th><th></th><th>Halal training<br>date</th><th>Halal training<br>next due</th><th></th><th>Remarks</th></tr></thead><tbody>
+    ${list.map(h => `<tr class="${adm ? 'click' : ''}" data-h="${esc(h.id)}"><td>${esc(h.name)}${h.role ? `<div class="small muted">${esc(h.role)}</div>` : ''}</td><td>${esc(h.code || '-')}</td><td>${esc(deptName(h.dept))}</td><td class="small">${esc(h.group || '')}</td>
+      <td>${dmy(h.typhoidExp)}</td><td>${hChip(h.ev.ty)}</td><td>${dmy(h.foodHandlerDate)}</td><td>${hChip(h.ev.fh)}</td><td>${dmy(h.halalDate)}</td><td>${dmy(h.ev.halalExp)}</td><td>${hChip(h.ev.ha)}</td><td class="small">${esc(h.remarks || '')}</td></tr>`).join('') || `<tr><td colspan="12" class="muted">${all.length ? 'Nobody matches this filter.' : 'No records yet.'}</td></tr>`}
     </tbody></table></div>
-    <div class="small muted" style="margin-top:8px">"Due" means the expiry is within ${H_DUE} days. Halal awareness expires 3 years after the training date. ${adm ? 'Click a row to update it after an injection or training.' : 'HR updates this register.'}</div></div>`;
+    <div class="small muted" style="margin-top:8px">"Due" means the expiry is within ${H_DUE} days. Halal training next due = 3 years after the training date; typhoid expiry is 3 years after the injection. ${adm ? 'Click a row to update it after an injection or training.' : 'HR updates this register.'}</div></div>`;
   $('#hS').onchange = e => { HF.st = e.target.value; render(); };
   $('#hD').onchange = e => { HF.dept = e.target.value; render(); };
   $('#hI').onchange = e => { HF.inactive = e.target.checked; render(); };
@@ -1318,7 +1318,7 @@ VIEWS.health = function () {
     };
   }
   const rows = list;
-  $('#hCsv').onclick = () => downloadCSV('vaccine-training-register.csv', [['Name', 'Employee ID', 'Department', 'Group', 'Role', 'Food handler', 'Typhoid expiry', 'Typhoid status', 'Food handler training', 'FHT status', 'Halal awareness training', 'Halal expires', 'Halal status', 'Remarks'],
+  $('#hCsv').onclick = () => downloadCSV('vaccine-training-register.csv', [['Name', 'Staff ID', 'Department', 'Group', 'Role', 'Food handler', 'Typhoid expiry', 'Typhoid status', 'Food handler training', 'FHT status', 'Halal training date', 'Halal training next due', 'Halal status', 'Remarks'],
     ...rows.map(h => [h.name, h.code, deptName(h.dept), h.group, h.role, h.foodHandler ? 'Yes' : 'No', dmy(h.typhoidExp), h.ev.ty.t, dmy(h.foodHandlerDate), h.ev.fh.t, dmy(h.halalDate), dmy(h.ev.halalExp), h.ev.ha.t, h.remarks])]);
   $('#hPrint').onclick = () => printF21(HF.dept, false);
 };
@@ -1346,10 +1346,10 @@ function f21Html(rows, note) {
   <thead><tr class="hd"><td colspan="2" style="text-align:left">Form No.: ${esc(F21.formNo)}<br>Revision: ${esc(F21.rev)}</td><td colspan="3" style="text-align:center;font-weight:bold">${esc(F21.company)}</td><td colspan="2" style="text-align:right">Effective Date: ${esc(F21.effective)}</td></tr>
   <tr class="ttl"><td colspan="7">${esc(F21.title)}</td></tr>
   <tr class="upd"><td colspan="7">Updated on ${esc(longDate(upd))}${note ? ' · ' + esc(note) : ''}</td></tr>
-  <tr><th>BIL</th><th>NAMA</th><th>Department</th><th>NO IC / PASSPORT</th><th>EXP DATE TYPHOID INJECTION<br>(3 tahun sekali)</th><th>FOOD HANDLER TRAINING<br>(sekali seumur hidup)</th><th>HALAL AWARENESS TRAINING<br>(EVERY 3 YEARS)</th></tr></thead>
+  <tr><th>BIL</th><th>NAMA</th><th>Department</th><th>STAFF ID</th><th>EXP DATE TYPHOID INJECTION<br>(3 tahun sekali)</th><th>FOOD HANDLER TRAINING<br>(sekali seumur hidup)</th><th>HALAL AWARENESS TRAINING<br>(EVERY 3 YEARS)</th></tr></thead>
   <tfoot><tr><td colspan="3" style="text-align:left">Prepared by: ${esc(F21.prepared)}</td><td colspan="4" style="text-align:right">Approved by: ${esc(F21.approved)}</td></tr></tfoot>
-  <tbody>${rows.map((h, i) => `<tr><td class="c">${i + 1}</td><td>${esc(h.name)}</td><td>${esc(f21Dept(h))}</td><td></td>${cell(h.foodHandler, h.typhoidExp, h.ev.ty)}${cell(h.foodHandler || h.foodHandlerDate, h.foodHandlerDate, h.ev.fh)}${cell(h.halalReq || h.halalDate, h.halalDate, h.ev.ha)}</tr>`).join('') || '<tr><td colspan="7" class="c">No records</td></tr>'}
-  <tr><td colspan="7" style="border:none;font-size:9pt;padding-top:6px"><span style="background:#f8cbad;padding:0 6px">&nbsp;</span> expired / no record &nbsp; <span style="background:#fff2cc;padding:0 6px">&nbsp;</span> expires within ${H_DUE} days &nbsp; · "-" = not required or none. IC / passport: write in from the HR file (not stored in the system, PDPA).</td></tr></tbody></table>`;
+  <tbody>${rows.map((h, i) => `<tr><td class="c">${i + 1}</td><td>${esc(h.name)}</td><td>${esc(f21Dept(h))}</td><td class="c">${esc(h.code || '-')}</td>${cell(h.foodHandler, h.typhoidExp, h.ev.ty)}${cell(h.foodHandler || h.foodHandlerDate, h.foodHandlerDate, h.ev.fh)}${cell(h.halalReq || h.halalDate, h.halalDate, h.ev.ha)}</tr>`).join('') || '<tr><td colspan="7" class="c">No records</td></tr>'}
+  <tr><td colspan="7" style="border:none;font-size:9pt;padding-top:6px"><span style="background:#f8cbad;padding:0 6px">&nbsp;</span> expired / no record &nbsp; <span style="background:#fff2cc;padding:0 6px">&nbsp;</span> expires within ${H_DUE} days &nbsp; · "-" = not required or none. Staff ID is the HR Infotech employee ID (IC / passport numbers are kept in the HR file, PDPA).</td></tr></tbody></table>`;
 }
 function printF21(dept, onlyAction) {
   const rows = f21Rows(dept, onlyAction);
@@ -1493,7 +1493,7 @@ function buildReport() {
   if (RP.type === 'f21') {
     const rows = f21Rows(D, RP.status === 'action');
     return {title: 'F21 ' + F21.title, sub: `${deptLabel} · ${rows.length} person(s)` + (RP.status === 'action' ? ' · needing action only' : ''), html: f21Html(rows), print: () => printF21(D, RP.status === 'action'),
-      csv: [['BIL', 'Name', 'Department', 'Typhoid expiry', 'Food handler training', 'Halal awareness training', 'Halal expires', 'Status'], ...rows.map((h, i) => [i + 1, h.name, f21Dept(h), h.foodHandler ? dmy(h.typhoidExp) : '-', dmy(h.foodHandlerDate) || '-', dmy(h.halalDate) || '-', dmy(h.ev.halalExp), [h.ev.ty, h.ev.fh, h.ev.ha].filter(x => !['ok', 'na'].includes(x.k)).map(x => x.t).join('; ')])]};
+      csv: [['BIL', 'Name', 'Staff ID', 'Department', 'Typhoid expiry', 'Food handler training', 'Halal training date', 'Halal training next due', 'Status'], ...rows.map((h, i) => [i + 1, h.name, h.code || '-', f21Dept(h), h.foodHandler ? dmy(h.typhoidExp) : '-', dmy(h.foodHandlerDate) || '-', dmy(h.halalDate) || '-', dmy(h.ev.halalExp), [h.ev.ty, h.ev.fh, h.ev.ha].filter(x => !['ok', 'na'].includes(x.k)).map(x => x.t).join('; ')])]};
   }
   const list = staffList().filter(x => x.active !== false && deptOK(x.dept)).sort((a, b) => (a.dept + a.name).localeCompare(b.dept + b.name));
   return {title: 'STAFF LIST', sub: `${deptLabel} · active staff ${list.length}`,
