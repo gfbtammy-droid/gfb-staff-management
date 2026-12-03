@@ -208,7 +208,7 @@ function applyStaticLang() { document.querySelectorAll('[data-t]').forEach(el =>
 /* =================================================================== supabase */
 const CFG = window.GFB_CFG || {};
 const sb = supabase.createClient(CFG.url, CFG.key, {auth: {persistSession: true, autoRefreshToken: true}});
-const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}, training:{}}, maxSeq: 0, ready: false};
+const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}, training:{}, trainingview:{}}, maxSeq: 0, ready: false};
 let W = null;          // working copy of the open record
 let DIRTY = false;
 let SYNC_T = null;
@@ -922,7 +922,7 @@ VIEWS.capa = function (arg) {
 };
 function newCaseDialog() {
   const depts = deptList().filter(d => canEditDept(d.code)).map(d => d.code);
-  const staff = staffList().filter(x => x.active !== false && depts.includes(x.dept));
+  const staff = staffList().filter(x => x.active !== false && depts.includes(x.dept) && (isAdmin() || x.apprGroup !== 'SUP'));  // cases for supervisors/HODs: HR only
   modal(`<h3>New show cause</h3>
     <div class="info small"><b>Which form?</b> Late, absent without authorisation (AWOL), no punch in/out, left early → <b>Attendance Issue</b>. Negligence, not following instructions, SOP or safety breach, misuse of equipment, poor work quality → <b>MisConduct</b>. Both on the same day → raise <b>two</b> cases.</div>
     <div class="grid g2"><label class="f"><span>Form</span><select class="in" id="ncF"><option value="MisConduct">MisConduct</option><option value="Attendance">Attendance Issue</option></select></label>
@@ -941,7 +941,7 @@ function newCaseDialog() {
         decision: '', suspend: {on: false, days: '', from: ''}, meal: {on: false, days: '', from: ''}, managerNotes: '', decisionDate: '', approvedBy: '', approvedDate: '',
         ack: {name: st.name, date: '', refused: false, witness: ''}, hr: {name: '', date: ''}, filed: {original: false, copy: false}};
       q('#ncGo').disabled = true;
-      try { await save('capa', id, st.dept, data); closeModal(); go('#/case/' + id); } catch (e) { q('#ncErr').textContent = errMsg(e); q('#ncErr').classList.remove('hide'); q('#ncGo').disabled = false; }
+      try { await save('capa', id, st.apprGroup === 'SUP' ? 'SUP' : st.dept, data); closeModal(); go('#/case/' + id); } catch (e) { q('#ncErr').textContent = errMsg(e); q('#ncErr').classList.remove('hide'); q('#ncGo').disabled = false; }
     };
   });
 }
@@ -1421,7 +1421,12 @@ function hForm(id) {
 // One record per training session; attendees are staff IDs. Certificates with a validity (e.g. first aid 3 years) get an expiry.
 const TR_CATS = ['Safety & Health', 'First Aid & Emergency', 'Food Safety / HACCP / GMP', 'Halal', 'Machine / Equipment Operation', 'Quality', 'Soft Skills / Management', 'Other'];
 const TR_RESULTS = ['Attended', 'Passed', 'Failed', 'Absent'];
-const trList = () => Object.entries(S.docs.training || {}).map(([id, d]) => ({id, updated_at: d.updated_at, ...d.data})).sort((a, b) => (b.dateFrom || '').localeCompare(a.dateFrom || ''));
+function trList() {
+  if (isAdmin()) return Object.entries(S.docs.training || {}).map(([id, d]) => ({id, updated_at: d.updated_at, ...d.data})).sort((a, b) => (b.dateFrom || '').localeCompare(a.dateFrom || ''));
+  const m = {};   // HOD / Viewer: the database sends one copy per department, holding only that department's attendees
+  for (const d of Object.values(S.docs.trainingview || {})) { const k = d.data.session; if (!m[k]) m[k] = {id: k, updated_at: d.updated_at, ...d.data, attendees: []}; m[k].attendees.push(...(d.data.attendees || [])); }
+  return Object.values(m).sort((a, b) => (b.dateFrom || '').localeCompare(a.dateFrom || ''));
+}
 const trEnd = t => t.dateTo || t.dateFrom || '';
 const trExpiry = t => t.validYears ? addYears(trEnd(t), +t.validYears) : '';
 const trDates = t => t.dateTo && t.dateTo !== t.dateFrom ? `${dmy(t.dateFrom)} – ${dmy(t.dateTo)}` : dmy(t.dateFrom);
@@ -1449,8 +1454,7 @@ VIEWS.training = function () {
     ...list.flatMap(x => (x.attendees || []).map(a => [dmy(x.dateFrom), dmy(x.dateTo), x.title, x.category, x.type, x.provider, x.trainer, x.venue, x.duration, x.hours, x.funding, dmy(trExpiry(x)), a.code, a.name, deptName(a.dept), a.result || 'Attended']))]);
 };
 VIEWS.trainingrec = function (id) {
-  const doc = S.docs.training[id]; if (!doc) { $('#main').innerHTML = '<div class="card">Training record not found.</div>'; return; }
-  const x = {id, ...doc.data}; const adm = isAdmin(); const mine = isAdmin() ? null : myDepts();
+  const x = trList().find(r => r.id === id); if (!x) { $('#main').innerHTML = '<div class="card">Training record not found.</div>'; return; } const adm = isAdmin(); const mine = isAdmin() ? null : myDepts();
   const att = (x.attendees || []).filter(a => !mine || mine.includes(a.dept));
   $('#main').innerHTML = `<div class="ph"><div><a href="#/training" class="small">← ${t('Training')}</a><h2>${esc(x.title)}</h2><div class="sub">${trDates(x)} · ${esc(x.duration || '')} · ${esc(x.category || '')}</div></div>
     <div class="row">${adm ? `<button class="btn" id="trEdit">Edit</button>` : ''}<button class="btn" id="trPrint">⎙ ${t('Print')}</button></div></div>

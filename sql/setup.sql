@@ -113,7 +113,7 @@ create policy docs_read on public.docs for select to authenticated
   using (
     public.app_role() = 'Admin'
     or (public.app_role() in ('HOD','Viewer')
-        and (coll in ('config','dept','training') or dept = any(public.app_depts())))
+        and (coll in ('config','dept') or dept = any(public.app_depts())))
   );
 
 drop policy if exists tomb_read on public.tombstones;
@@ -137,7 +137,7 @@ grant usage on sequence public.docs_seq to authenticated;
 create or replace function public.docs_audit() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if current_setting('app.skip_audit', true) = 'on' then return null; end if;
+  if current_setting('app.skip_audit', true) = 'on' or coalesce(new.coll, old.coll) = 'trainingview' then return null; end if;
   insert into audit_log(uid, email, coll, doc_id, action, before, after)
   values (auth.uid(), (select email from app_users where uid = auth.uid()),
           coalesce(new.coll, old.coll), coalesce(new.id, old.id), lower(tg_op),
@@ -148,6 +148,38 @@ end $$;
 drop trigger if exists trg_docs_audit on public.docs;
 create trigger trg_docs_audit after insert or update or delete on public.docs
   for each row execute function public.docs_audit();
+
+-- ---------------------------------------------------------------- training: per-department copies for HODs
+-- HR keeps one record per training session (coll 'training', HR only). For each department that had staff
+-- attending, the database keeps a copy (coll 'trainingview', id '<session>:<dept>') holding only that
+-- department's attendees, so a HOD sees just the trainings and people of his/her own department.
+create or replace function public.training_views() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_id text := coalesce(new.id, old.id); v_keep text[] := '{}'; d text;
+begin
+  if coalesce(new.coll, old.coll) <> 'training' then return null; end if;
+  if tg_op <> 'DELETE' then
+    for d in select distinct a->>'dept' from jsonb_array_elements(coalesce(new.data->'attendees','[]')) a where coalesce(a->>'dept','') <> '' loop
+      v_keep := v_keep || d;
+      insert into docs(coll, id, dept, data, updated_at, updated_by)
+      values ('trainingview', v_id || ':' || d, d,
+              (new.data - 'files' - 'source') || jsonb_build_object('session', v_id, 'attendees',
+                 coalesce((select jsonb_agg(a) from jsonb_array_elements(new.data->'attendees') a where a->>'dept' = d), '[]')),
+              clock_timestamp(), new.updated_by)
+      on conflict (coll, id) do update set dept = excluded.dept, data = excluded.data, seq = nextval('docs_seq'), updated_at = clock_timestamp();
+      delete from tombstones where coll = 'trainingview' and id = v_id || ':' || d;
+    end loop;
+  end if;
+  for d in select x.id from docs x where x.coll = 'trainingview' and x.data->>'session' = v_id and not (x.dept = any(v_keep)) loop
+    delete from docs where coll = 'trainingview' and id = d;
+    insert into tombstones(coll, id) values ('trainingview', d)
+    on conflict (coll, id) do update set seq = nextval('docs_seq'), deleted_at = now();
+  end loop;
+  return null;
+end $$;
+drop trigger if exists trg_training_views on public.docs;
+create trigger trg_training_views after insert or update or delete on public.docs
+  for each row execute function public.training_views();
 
 -- ---------------------------------------------------------------- read
 create or replace function public.get_changes(p_since bigint default 0)
@@ -176,6 +208,7 @@ declare
   v_old docs%rowtype;
   v_data jsonb := p_data;
   v_row docs%rowtype;
+  v_dept text := p_dept;
 begin
   if v_role not in ('Admin','HOD') then
     raise exception 'Tiada kebenaran menyimpan / You are not allowed to save records';
@@ -186,14 +219,22 @@ begin
   if p_coll in ('staff','dept','config','health','training') and v_role <> 'Admin' then
     raise exception 'Hanya Admin boleh mengubah tetapan dan senarai staf / Only Admin can change settings and the staff list';
   end if;
-  if p_coll in ('appraisal','scorecard','capa','staff','health') and coalesce(p_dept,'') = '' then
+  if p_coll in ('appraisal','scorecard','capa','staff','health') and coalesce(v_dept,'') = '' then
     raise exception 'Jabatan diperlukan / Department is required';
   end if;
 
   select * into v_old from docs where coll = p_coll and id = p_id for update;
 
+  -- show cause for supervisors / HODs (appraised under SUP) is filed under SUP: HR only, never the HOD's own department
+  if p_coll = 'capa' and (select d.data->>'apprGroup' from docs d where d.coll = 'staff' and d.id = coalesce(v_data->>'staffCode', v_old.data->>'staffCode')) = 'SUP' then
+    if v_role <> 'Admin' then
+      raise exception 'Tunjuk sebab untuk penyelia / HOD diuruskan oleh HR / Show cause for supervisors and HODs is handled by HR';
+    end if;
+    v_dept := 'SUP';
+  end if;
+
   if v_role = 'HOD' then
-    if not (p_dept = any(v_depts)) then
+    if not (v_dept = any(v_depts)) then
       raise exception 'Anda hanya boleh menyimpan rekod jabatan anda / You can only save records of your own department';
     end if;
     if found and not (v_old.dept = any(v_depts)) then
@@ -242,11 +283,11 @@ begin
   v_data := v_data || jsonb_build_object('updatedBy', (select coalesce(display_name,email) from app_users where uid = auth.uid()));
 
   if found then
-    update docs set dept = p_dept, data = v_data, seq = nextval('docs_seq'), updated_at = clock_timestamp(), updated_by = auth.uid()
+    update docs set dept = v_dept, data = v_data, seq = nextval('docs_seq'), updated_at = clock_timestamp(), updated_by = auth.uid()
      where coll = p_coll and id = p_id returning * into v_row;
   else
     insert into docs(coll, id, dept, data, updated_at, updated_by)
-    values (p_coll, p_id, p_dept, v_data, clock_timestamp(), auth.uid()) returning * into v_row;
+    values (p_coll, p_id, v_dept, v_data, clock_timestamp(), auth.uid()) returning * into v_row;
     delete from tombstones where coll = p_coll and id = p_id;
   end if;
   return jsonb_build_object('coll',v_row.coll,'id',v_row.id,'dept',v_row.dept,'data',v_row.data,'seq',v_row.seq,'updated_at',v_row.updated_at);
