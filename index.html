@@ -190,7 +190,7 @@ function downloadCSV(name, rows) {
 /* =================================================================== language */
 const BM = {
   appName:'Pengurusan Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
-  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', 'Show Cause':'Tunjuk Sebab', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', Reports:'Laporan',
+  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', 'Show Cause':'Tunjuk Sebab', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', 'Vaccine & Training':'Vaksin & Latihan', Reports:'Laporan',
   'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
   'Export CSV':'Eksport CSV', Search:'Cari', All:'Semua', Department:'Jabatan', Year:'Tahun', Month:'Bulan', Status:'Status', Name:'Nama', Position:'Jawatan',
   'HOD score':'Skor HOD', 'Self rating':'Penilaian kendiri', 'Final score':'Skor akhir', Rating:'Penarafan', Incentive:'Insentif', Total:'Jumlah',
@@ -207,7 +207,7 @@ function applyStaticLang() { document.querySelectorAll('[data-t]').forEach(el =>
 /* =================================================================== supabase */
 const CFG = window.GFB_CFG || {};
 const sb = supabase.createClient(CFG.url, CFG.key, {auth: {persistSession: true, autoRefreshToken: true}});
-const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}}, maxSeq: 0, ready: false};
+const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}}, maxSeq: 0, ready: false};
 let W = null;          // working copy of the open record
 let DIRTY = false;
 let SYNC_T = null;
@@ -320,7 +320,7 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('beforeunload', e => { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
 
 function nav() {
-  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'Show Cause', '⚑'], ['warnings', 'Warnings', '⚠'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
+  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'Show Cause', '⚑'], ['warnings', 'Warnings', '⚠'], ['health', 'Vaccine & Training', '✚'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
   if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
   const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards', case: 'capa'}[cur] || cur;
   $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
@@ -426,6 +426,11 @@ VIEWS.dashboard = function () {
     .sort(([, a], [, b]) => (caseOverdue(b.data) - caseOverdue(a.data)) || CASE_STATUS.indexOf(b.data.status) - CASE_STATUS.indexOf(a.data.status))
     .map(([id, d]) => { const c = d.data; return `<a href="#/case/${esc(id)}">${esc(c.no)}</a> · ${esc(c.staffName || '')} (${esc(deptName(d.dept))}) · ${esc(formLabel(c.formType))} – <span class="${caseOverdue(c) ? '' : 'muted'}" style="${caseOverdue(c) ? 'color:var(--red)' : ''}">${esc(caseNext(c))}</span>`; });
   h += `<div class="card"><h3>Show cause needing attention <small>· ${att.length} open</small></h3>${att.length ? `<div style="max-height:320px;overflow:auto"><ul style="margin:0;padding-left:18px">${att.map(x => `<li style="margin-bottom:6px">${x}</li>`).join('')}</ul></div>` : '<div class="muted">No open show cause cases.</div>'}</div></div>`;
+  const hc = hCounts(hList());
+  if (hList().length) h += `<div class="card"><h3>${t('Vaccine & Training')} <small>· ${hc.action} need action</small></h3><div class="row" style="gap:18px">
+    <span>Typhoid: <b style="color:${hc.tyExp + hc.tyMiss ? 'var(--red)' : 'inherit'}">${hc.tyExp} expired · ${hc.tyMiss} no record</b> · <b style="color:${hc.tyDue ? 'var(--amber)' : 'inherit'}">${hc.tyDue} due in ${H_DUE} days</b></span>
+    <span>Food handler training not attended: <b style="color:${hc.fhMiss ? 'var(--red)' : 'inherit'}">${hc.fhMiss}</b></span><span>Halal awareness expired / none: <b style="color:${hc.haBad ? 'var(--red)' : 'inherit'}">${hc.haBad}</b></span>
+    <span class="sp"></span><a href="#/health">Open register →</a></div></div>`;
   $('#main').innerHTML = h;
   bindGo();
 };
@@ -1234,6 +1239,140 @@ VIEWS.warnings = function () {
     `<table><tr><th>Date</th><th>ID</th><th>Staff</th><th>Department</th><th>Level</th><th>Reason</th><th>Ref no</th><th>Approved by</th><th>Suspension / meal</th><th>Acknowledged</th></tr>${list.map(w => `<tr><td>${dmy(w.warnDate)}</td><td>${esc(w.staffCode)}</td><td>${esc(w.staffName)}</td><td>${esc(deptName(w.dept))}</td><td>${esc(w.decision)}</td><td>${esc(w.desc)}</td><td>${esc(w.no)}</td><td>${esc(w.issuedBy)}</td><td>${esc(w.extra)}</td><td>${dmy(w.ackDate)}</td></tr>`).join('')}</table>
     <table class="sig"><tr><td>Prepared by (HR)<br><br><br>Name / Date:</td><td>Reviewed by<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, 'Staff warning record');
 };
+
+/* =================================================================== vaccine & training register (collection 'health') */
+// Typhoid injection: valid 3 years (expiry date recorded). Food handler training: once. Halal awareness training: every 3 years.
+// No IC / passport numbers are kept here (PDPA): the printed register leaves that column out.
+const H_DUE = 60;  // days before expiry counted as "due soon"
+const H_GROUPS = ['Staff', 'Agency / contract worker', 'Intern', 'Director', 'Other'];
+const addYears = (iso, n) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); const dt = new Date(Date.UTC(y + n, m - 1, d)); if (dt.getUTCDate() !== d) dt.setUTCDate(0); return dt.toISOString().slice(0, 10); };
+const daysTo = iso => Math.round((Date.parse(iso) - Date.parse(todayISO())) / 864e5);
+function hStat(exp, required) {
+  if (!required) return {k: 'na', t: 'Not required'};
+  if (!exp) return {k: 'missing', t: 'No record'};
+  const d = daysTo(exp);
+  if (d < 0) return {k: 'expired', t: `Expired ${-d} day(s) ago`};
+  if (d <= H_DUE) return {k: 'due', t: `Due in ${d} day(s)`};
+  return {k: 'ok', t: 'Valid'};
+}
+function hEval(h) {
+  const ty = hStat(h.typhoidExp, h.foodHandler);
+  const fh = !h.foodHandler ? {k: 'na', t: 'Not required'} : h.foodHandlerDate ? {k: 'ok', t: 'Attended'} : {k: 'missing', t: 'Not attended'};
+  const halalExp = h.halalDate ? addYears(h.halalDate, 3) : '';
+  const ha = hStat(halalExp, h.halalReq);
+  const all = [ty, fh, ha].map(x => x.k);
+  const worst = h.active === false ? 'inactive' : all.includes('expired') ? 'expired' : all.includes('missing') ? 'missing' : all.includes('due') ? 'due' : 'ok';
+  return {ty, fh, ha, halalExp, worst};
+}
+const H_STYLE = {ok: 'background:var(--greenbg);color:var(--green)', due: 'background:var(--amberbg);color:var(--amber)', expired: 'background:var(--redbg);color:var(--red)', missing: 'background:var(--redbg);color:var(--red)', na: 'background:#efedf3;color:#7a7488', inactive: 'background:#efedf3;color:#7a7488'};
+const hChip = s => `<span class="chip" style="${H_STYLE[s.k]}">${esc(s.t)}</span>`;
+const hList = () => Object.entries(S.docs.health || {}).map(([id, d]) => ({id, dept: d.dept, updated_at: d.updated_at, ...d.data})).sort((a, b) => (a.dept || '').localeCompare(b.dept || '') || (a.name || '').localeCompare(b.name || ''));
+function hCounts(list) {
+  const act = list.filter(h => h.active !== false); const ev = act.map(hEval);
+  return {people: act.length, tyExp: ev.filter(e => e.ty.k === 'expired').length, tyDue: ev.filter(e => e.ty.k === 'due').length, tyMiss: ev.filter(e => e.ty.k === 'missing').length,
+    fhMiss: ev.filter(e => e.fh.k === 'missing').length, haBad: ev.filter(e => e.ha.k === 'expired' || e.ha.k === 'missing').length, haDue: ev.filter(e => e.ha.k === 'due').length,
+    action: ev.filter(e => e.worst !== 'ok').length};
+}
+
+let HF = {dept: '', st: 'action', q: '', inactive: false};
+VIEWS.health = function () {
+  const all = hList();
+  const list = all.filter(h => (HF.inactive || h.active !== false) && (!HF.dept || h.dept === HF.dept) && (!HF.q || ((h.name || '') + ' ' + (h.code || '') + ' ' + (h.role || '')).toLowerCase().includes(HF.q.toLowerCase())))
+    .map(h => ({...h, ev: hEval(h)})).filter(h => !HF.st || (HF.st === 'action' ? !['ok', 'inactive'].includes(h.ev.worst) : HF.st === 'ok' ? h.ev.worst === 'ok' : [h.ev.ty.k, h.ev.fh.k, h.ev.ha.k].includes(HF.st)));
+  const c = hCounts(all.filter(h => !HF.dept || h.dept === HF.dept));
+  const adm = isAdmin();
+  const have = new Set(all.map(h => h.code).filter(Boolean));
+  const notListed = adm ? staffList().filter(s => s.active !== false && !have.has(s.code)) : [];
+  const depts = deptList().filter(d => adm || myDepts().includes(d.code));
+  const stat = (k, v, s, warn) => `<div class="stat"><div class="k">${k}</div><div class="v" style="color:${v ? warn : 'inherit'}">${v}</div><div class="s">${s}</div></div>`;
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Vaccine & Training')}</h2><div class="sub">Typhoid injection (every 3 years) · Food handler training (once) · Halal awareness training (every 3 years) · F21 checklist</div></div>
+    <div class="row">${adm ? `<button class="btn p" id="hNew">+ Add person</button>` : ''}<button class="btn" id="hPrint">${t('Print')}</button><button class="btn" id="hCsv">${t('Export CSV')}</button></div></div>
+    <div class="grid g4" style="margin-bottom:16px">
+      ${stat('Typhoid injection', c.tyExp + c.tyMiss, `${c.tyExp} expired · ${c.tyMiss} no record · <b style="color:var(--amber)">${c.tyDue}</b> due in ${H_DUE} days`, 'var(--red)')}
+      ${stat('Food handler training', c.fhMiss, 'food handlers not yet attended', 'var(--red)')}
+      ${stat('Halal awareness training', c.haBad, `expired or no record · <b style="color:var(--amber)">${c.haDue}</b> due in ${H_DUE} days`, 'var(--red)')}
+      ${stat('People tracked', c.people, `${c.action} need action`, 'inherit')}
+    </div>
+    ${notListed.length ? `<div class="info">${notListed.length} active staff are not on this register yet: ${notListed.slice(0, 6).map(s => esc(s.name)).join(', ')}${notListed.length > 6 ? '…' : ''} <button class="btn sm" id="hAddMissing">Add them</button></div>` : ''}
+    <div class="card"><div class="row" style="margin-bottom:12px">
+      <select class="in" style="width:auto" id="hS">${[['action', 'Needs action'], ['', 'Everyone'], ['expired', 'Expired'], ['due', `Due in ${H_DUE} days`], ['missing', 'No record / not attended'], ['ok', 'All valid']].map(([v, l]) => `<option value="${v}" ${HF.st === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="in" style="width:auto" id="hD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d.code)}" ${HF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
+      <input class="in" style="max-width:220px" id="hQ" placeholder="${t('Search')}…" value="${esc(HF.q)}">
+      <label class="small"><input type="checkbox" id="hI" ${HF.inactive ? 'checked' : ''}> show inactive</label><span class="sp"></span><span class="small muted">${list.length} shown</span></div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>${t('Name')}</th><th>${t('Department')}</th><th>Group</th><th>Typhoid expiry</th><th></th><th>Food handler training</th><th></th><th>Halal awareness</th><th>Next due</th><th></th><th>Remarks</th></tr></thead><tbody>
+    ${list.map(h => `<tr class="${adm ? 'click' : ''}" data-h="${esc(h.id)}"><td>${esc(h.name)}${h.role ? `<div class="small muted">${esc(h.role)}</div>` : ''}</td><td>${esc(deptName(h.dept))}</td><td class="small">${esc(h.group || '')}</td>
+      <td>${dmy(h.typhoidExp)}</td><td>${hChip(h.ev.ty)}</td><td>${dmy(h.foodHandlerDate)}</td><td>${hChip(h.ev.fh)}</td><td>${dmy(h.halalDate)}</td><td>${dmy(h.ev.halalExp)}</td><td>${hChip(h.ev.ha)}</td><td class="small">${esc(h.remarks || '')}</td></tr>`).join('') || `<tr><td colspan="11" class="muted">${all.length ? 'Nobody matches this filter.' : 'No records yet.'}</td></tr>`}
+    </tbody></table></div>
+    <div class="small muted" style="margin-top:8px">"Due" means the expiry is within ${H_DUE} days. Halal awareness expires 3 years after the training date. ${adm ? 'Click a row to update it after an injection or training.' : 'HR updates this register.'}</div></div>`;
+  $('#hS').onchange = e => { HF.st = e.target.value; render(); };
+  $('#hD').onchange = e => { HF.dept = e.target.value; render(); };
+  $('#hI').onchange = e => { HF.inactive = e.target.checked; render(); };
+  $('#hQ').oninput = e => { HF.q = e.target.value; clearTimeout(HF._t); HF._t = setTimeout(() => { render(); const q = $('#hQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
+  if (adm) {
+    document.querySelectorAll('[data-h]').forEach(r => r.onclick = () => hForm(r.dataset.h));
+    $('#hNew').onclick = () => hForm(null);
+    const am = $('#hAddMissing'); if (am) am.onclick = async () => {
+      if (!confirm(`Add ${notListed.length} staff to the register? Production, Quality and Warehouse staff are marked as food handlers; you can change this per person.`)) return;
+      try { for (const s of notListed) { const fhDept = ['PROD', 'QC', 'WH'].includes(s.dept); await save('health', s.code, s.dept, {code: s.code, name: s.name, group: 'Staff', role: s.position || '', active: true, foodHandler: fhDept, halalReq: fhDept, typhoidExp: '', foodHandlerDate: '', halalDate: '', remarks: '', history: []}); }
+        toast(notListed.length + ' added'); render(); } catch (e) { toast(errMsg(e), true); render(); }
+    };
+  }
+  const rows = list;
+  $('#hCsv').onclick = () => downloadCSV('vaccine-training-register.csv', [['Name', 'Employee ID', 'Department', 'Group', 'Role', 'Food handler', 'Typhoid expiry', 'Typhoid status', 'Food handler training', 'FHT status', 'Halal awareness training', 'Halal expires', 'Halal status', 'Remarks'],
+    ...rows.map(h => [h.name, h.code, deptName(h.dept), h.group, h.role, h.foodHandler ? 'Yes' : 'No', dmy(h.typhoidExp), h.ev.ty.t, dmy(h.foodHandlerDate), h.ev.fh.t, dmy(h.halalDate), dmy(h.ev.halalExp), h.ev.ha.t, h.remarks])]);
+  $('#hPrint').onclick = () => printHealth(rows);
+};
+function printHealth(rows) {
+  const cell = (v, s) => `${dmy(v) || '-'}${s && s.k !== 'ok' && s.k !== 'na' ? `<br><b style="color:${s.k === 'due' ? '#a86a00' : '#b3261e'}">${esc(s.t)}</b>` : ''}`;
+  outputDoc(`<style>@page{size:A4 landscape}</style>` + letterhead('TYPHOID INJECTION & FOOD HANDLER TRAINING CHECKLIST', `F21 · ${HF.dept ? deptName(HF.dept) : 'All departments'} · Updated on ${dmy(todayISO())}`) +
+    `<table><tr><th class="c">BIL</th><th>NAMA</th><th>Department</th><th>EXP DATE TYPHOID INJECTION<span class="bm">(3 tahun sekali)</span></th><th>FOOD HANDLER TRAINING<span class="bm">(sekali seumur hidup)</span></th><th>HALAL AWARENESS TRAINING<span class="bm">(every 3 years)</span></th><th>REMARKS</th></tr>
+    ${rows.map((h, i) => `<tr><td class="c">${i + 1}</td><td>${esc(h.name)}</td><td>${esc(deptName(h.dept))}${h.role ? '<br><span class="bm">' + esc(h.role) + '</span>' : ''}</td><td>${h.foodHandler ? cell(h.typhoidExp, h.ev.ty) : 'Not required'}</td><td>${h.foodHandler ? cell(h.foodHandlerDate, h.ev.fh) : 'Not required'}</td><td>${h.halalReq || h.halalDate ? cell(h.halalDate, h.ev.ha) + (h.ev.halalExp ? `<span class="bm">expires ${dmy(h.ev.halalExp)}</span>` : '') : 'Not required'}</td><td>${esc(h.remarks || '')}</td></tr>`).join('')}</table>
+    <div style="font-size:10.5px;color:#555">IC / passport numbers are not printed (kept in HR file). Due = expiring within ${H_DUE} days.</div>
+    <table class="sig"><tr><td>Prepared by (HR)<br><br><br>Name / Date:</td><td>Verified by (QA)<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, 'Vaccine and training register');
+}
+function hForm(id) {
+  const doc = id ? S.docs.health[id] : null; const h = doc ? clone(doc.data) : {active: true, group: 'Staff', foodHandler: true, halalReq: true, history: []};
+  const staffOpts = staffList().filter(s => s.active !== false || s.code === h.code).map(s => `<option value="${esc(s.code)}" ${h.code === s.code ? 'selected' : ''}>${esc(s.name)} (${esc(s.code)})</option>`).join('');
+  const dsel = `<select class="in" name="dept">${deptList().map(d => `<option value="${esc(d.code)}" ${(doc ? doc.dept : '') === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>`;
+  const hist = (h.history || []).slice().reverse();
+  modal(`<h3>${doc ? esc(h.name) : 'Add person to the register'}</h3>
+    <div class="grid g2"><label class="f"><span>Staff list</span><select class="in" name="code"><option value="">— not in staff list (agency, contract, other) —</option>${staffOpts}</select></label>
+      <label class="f"><span>Name</span><input class="in" name="name" value="${esc(h.name)}"></label></div>
+    <div class="grid g3"><label class="f"><span>${t('Department')}</span>${dsel}</label><label class="f"><span>Group</span><select class="in" name="group">${H_GROUPS.map(g => `<option ${h.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <label class="f"><span>Role (e.g. Cleaner, Operator)</span><input class="in" name="role" value="${esc(h.role)}"></label></div>
+    <div class="row" style="gap:18px;margin:6px 0 10px"><label><input type="checkbox" name="foodHandler" ${h.foodHandler ? 'checked' : ''}> Food handler (needs typhoid injection and food handler training)</label>
+      <label><input type="checkbox" name="halalReq" ${h.halalReq ? 'checked' : ''}> Needs halal awareness training</label><label><input type="checkbox" name="active" ${h.active !== false ? 'checked' : ''}> Active</label></div>
+    <div class="grid g3">
+      <div><label class="f"><span>Typhoid: injection date</span><input class="in" type="date" name="typhoidDate" value="${esc(h.typhoidDate)}"></label>
+        <label class="f"><span>Typhoid: expiry date <small class="muted">(3 years after injection)</small></span><input class="in" type="date" name="typhoidExp" value="${esc(h.typhoidExp)}"></label></div>
+      <div><label class="f"><span>Food handler training date <small class="muted">(once)</small></span><input class="in" type="date" name="foodHandlerDate" value="${esc(h.foodHandlerDate)}"></label></div>
+      <div><label class="f"><span>Halal awareness training date</span><input class="in" type="date" name="halalDate" value="${esc(h.halalDate)}"></label><div class="small muted" id="hHx">${h.halalDate ? 'Expires ' + dmy(addYears(h.halalDate, 3)) : 'Expires 3 years after training'}</div></div>
+    </div>
+    <label class="f"><span>Remarks (clinic, certificate no., follow-up)</span><input class="in" name="remarks" value="${esc(h.remarks)}"></label>
+    <div class="small muted">Do not enter IC or passport numbers here; they stay in the HR file.</div>
+    ${hist.length ? `<details style="margin-top:8px"><summary class="small">Change history (${hist.length})</summary><div class="small" style="max-height:140px;overflow:auto">${hist.map(x => `<div>${esc(dmyt(x.at))} · ${esc(x.by || '')} · ${esc(x.item)}: ${esc(dmy(x.from) || 'blank')} → <b>${esc(dmy(x.to) || 'blank')}</b></div>`).join('')}</div></details>` : ''}
+    <div id="hErr" class="err hide"></div>
+    <div class="row" style="margin-top:12px">${doc ? `<button class="btn d" id="hDel">${t('Delete')}</button>` : ''}<span class="sp"></span><button class="btn" id="hC">${t('Cancel')}</button><button class="btn p" id="hSave">${t('Save')}</button></div>`, box => {
+    const q = s => box.querySelector(s); box.style.maxWidth = '860px';
+    q('[name=code]').onchange = e => { const s = S.docs.staff[e.target.value]; if (!s) return; q('[name=name]').value = s.data.name; q('[name=dept]').value = s.dept; q('[name=group]').value = 'Staff'; if (!q('[name=role]').value) q('[name=role]').value = s.data.position || ''; };
+    q('[name=typhoidDate]').onchange = e => { if (e.target.value) q('[name=typhoidExp]').value = addYears(e.target.value, 3); };
+    q('[name=halalDate]').onchange = e => { q('#hHx').textContent = e.target.value ? 'Expires ' + dmy(addYears(e.target.value, 3)) : 'Expires 3 years after training'; };
+    q('#hC').onclick = closeModal;
+    q('#hSave').onclick = async () => {
+      const o = {...h}; box.querySelectorAll('[name]').forEach(el => { if (el.name !== 'dept') o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim(); });
+      const dept = q('[name=dept]').value; const err = q('#hErr');
+      if (!o.name) { err.textContent = 'Name is required.'; err.classList.remove('hide'); return; }
+      const nid = doc ? id : (o.code || 'HX' + Date.now().toString(36).toUpperCase());
+      if (!doc && S.docs.health[nid]) { err.textContent = 'This staff is already on the register.'; err.classList.remove('hide'); return; }
+      if (o.code && doc && o.code !== h.code && Object.values(S.docs.health).some(d => d.data.code === o.code)) { err.textContent = 'This staff is already on the register.'; err.classList.remove('hide'); return; }
+      const me = (S.me && (S.me.display_name || S.me.email)) || '';
+      o.history = (h.history || []).slice();
+      [['typhoidExp', 'Typhoid expiry'], ['foodHandlerDate', 'Food handler training'], ['halalDate', 'Halal awareness training']].forEach(([k, l]) => { if ((h[k] || '') !== (o[k] || '')) o.history.push({at: new Date().toISOString(), by: me, item: l, from: h[k] || '', to: o[k] || ''}); });
+      try { await save('health', nid, dept, o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); render(); } catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); }
+    };
+    const d = q('#hDel'); if (d) d.onclick = async () => { if (!confirm('Delete ' + h.name + ' from the register? (Tip: untick Active instead to keep the history.)')) return; try { await del('health', id); closeModal(); render(); } catch (e) { toast(errMsg(e), true); } };
+  });
+}
 
 /* =================================================================== reports (monthly / yearly / batch print) */
 const REPORTS = [
