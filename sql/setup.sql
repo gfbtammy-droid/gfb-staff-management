@@ -113,7 +113,7 @@ create policy docs_read on public.docs for select to authenticated
   using (
     public.app_role() = 'Admin'
     or (public.app_role() in ('HOD','Viewer')
-        and (coll in ('config','dept') or dept = any(public.app_depts())))
+        and (coll in ('config','dept','training') or dept = any(public.app_depts())))
   );
 
 drop policy if exists tomb_read on public.tombstones;
@@ -180,10 +180,10 @@ begin
   if v_role not in ('Admin','HOD') then
     raise exception 'Tiada kebenaran menyimpan / You are not allowed to save records';
   end if;
-  if p_coll not in ('staff','appraisal','scorecard','capa','dept','config','health') then
+  if p_coll not in ('staff','appraisal','scorecard','capa','dept','config','health','training') then
     raise exception 'Jenis rekod tidak sah / Unknown record type: %', p_coll;
   end if;
-  if p_coll in ('staff','dept','config','health') and v_role <> 'Admin' then
+  if p_coll in ('staff','dept','config','health','training') and v_role <> 'Admin' then
     raise exception 'Hanya Admin boleh mengubah tetapan dan senarai staf / Only Admin can change settings and the staff list';
   end if;
   if p_coll in ('appraisal','scorecard','capa','staff','health') and coalesce(p_dept,'') = '' then
@@ -274,7 +274,7 @@ begin
   if app_role() <> 'Admin' then raise exception 'Hanya Admin / Admin only'; end if;
   perform set_config('app.skip_audit','on', true);
   for r in select * from jsonb_array_elements(p_rows) loop
-    if r->>'coll' not in ('staff','appraisal','scorecard','capa','dept','config','health') then
+    if r->>'coll' not in ('staff','appraisal','scorecard','capa','dept','config','health','training') then
       raise exception 'Unknown record type %', r->>'coll';
     end if;
     if p_overwrite then

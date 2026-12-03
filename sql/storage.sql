@@ -10,6 +10,6 @@ drop policy if exists "scans admin delete" on storage.objects;
 create policy "scans admin read" on storage.objects for select to authenticated
   using (bucket_id = 'scans' and public.app_role() = 'Admin');
 create policy "scans admin insert" on storage.objects for insert to authenticated
-  with check (bucket_id = 'scans' and public.app_role() = 'Admin' and name like 'showcause/%');
+  with check (bucket_id = 'scans' and public.app_role() = 'Admin' and (name like 'showcause/%' or name like 'training/%'));
 create policy "scans admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'scans' and public.app_role() = 'Admin');

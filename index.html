@@ -65,6 +65,7 @@ label.f>span{display:block;margin-bottom:3px}
 textarea.in{min-height:70px;resize:vertical}
 .in.num{text-align:right;width:84px;padding:5px 7px}
 .in[readonly],.in:disabled{background:#f6f3fb;color:#6b6480}
+.kv{width:100%;border-collapse:collapse}.kv td{padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}.kv td:first-child{width:38%}
 .chip{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;background:#eee;color:#444;white-space:nowrap}
 .c-Draft{background:#efedf3;color:#5e5872}.c-Submitted{background:var(--bluebg);color:var(--blue)}.c-Approved{background:var(--greenbg);color:var(--green)}
 .c-RED,.c-Fail,.c-Overdue{background:var(--redbg);color:var(--red)}.c-AMBER,.c-To.Improve{background:var(--amberbg);color:var(--amber)}.c-GREEN,.c-Pass,.c-Closed{background:var(--greenbg);color:var(--green)}
@@ -190,7 +191,7 @@ function downloadCSV(name, rows) {
 /* =================================================================== language */
 const BM = {
   appName:'Pengurusan Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
-  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', 'Show Cause':'Tunjuk Sebab', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', 'Vaccine & Training':'Vaksin & Latihan', Reports:'Laporan',
+  Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', 'Show Cause':'Tunjuk Sebab', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', 'Vaccine & Training':'Vaksin & Latihan', Training:'Latihan Kompetensi', Reports:'Laporan',
   'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
   'Export CSV':'Eksport CSV', Search:'Cari', All:'Semua', Department:'Jabatan', Year:'Tahun', Month:'Bulan', Status:'Status', Name:'Nama', Position:'Jawatan',
   'HOD score':'Skor HOD', 'Self rating':'Penilaian kendiri', 'Final score':'Skor akhir', Rating:'Penarafan', Incentive:'Insentif', Total:'Jumlah',
@@ -207,7 +208,7 @@ function applyStaticLang() { document.querySelectorAll('[data-t]').forEach(el =>
 /* =================================================================== supabase */
 const CFG = window.GFB_CFG || {};
 const sb = supabase.createClient(CFG.url, CFG.key, {auth: {persistSession: true, autoRefreshToken: true}});
-const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}}, maxSeq: 0, ready: false};
+const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}, training:{}}, maxSeq: 0, ready: false};
 let W = null;          // working copy of the open record
 let DIRTY = false;
 let SYNC_T = null;
@@ -320,9 +321,9 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('beforeunload', e => { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
 
 function nav() {
-  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'Show Cause', '⚑'], ['warnings', 'Warnings', '⚠'], ['health', 'Vaccine & Training', '✚'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
+  const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'Show Cause', '⚑'], ['warnings', 'Warnings', '⚠'], ['health', 'Vaccine & Training', '✚'], ['training', 'Training', '✎'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
   if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
-  const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards', case: 'capa'}[cur] || cur;
+  const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards', case: 'capa', trainingrec: 'training', portfolio: 'staff'}[cur] || cur;
   $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
   const me = S.me || {};
   $('#meBox').innerHTML = `<b>${esc(me.display_name || me.email || '')}</b>${esc(me.role || '')}${me.role === 'HOD' || me.role === 'Viewer' ? ' · ' + esc((me.depts || []).join(', ')) : ''}
@@ -1402,6 +1403,149 @@ function hForm(id) {
   });
 }
 
+/* =================================================================== competency training (collection 'training') + staff portfolio */
+// One record per training session; attendees are staff IDs. Certificates with a validity (e.g. first aid 3 years) get an expiry.
+const TR_CATS = ['Safety & Health', 'First Aid & Emergency', 'Food Safety / HACCP / GMP', 'Halal', 'Machine / Equipment Operation', 'Quality', 'Soft Skills / Management', 'Other'];
+const TR_RESULTS = ['Attended', 'Passed', 'Failed', 'Absent'];
+const trList = () => Object.entries(S.docs.training || {}).map(([id, d]) => ({id, updated_at: d.updated_at, ...d.data})).sort((a, b) => (b.dateFrom || '').localeCompare(a.dateFrom || ''));
+const trEnd = t => t.dateTo || t.dateFrom || '';
+const trExpiry = t => t.validYears ? addYears(trEnd(t), +t.validYears) : '';
+const trDates = t => t.dateTo && t.dateTo !== t.dateFrom ? `${dmy(t.dateFrom)} – ${dmy(t.dateTo)}` : dmy(t.dateFrom);
+function trCertChip(t) { const e = trExpiry(t); if (!e) return '<span class="muted small">No expiry</span>'; return hChip(hStat(e, true)).replace('Valid', 'Valid to ' + dmy(e)); }
+const trOf = code => trList().filter(t => (t.attendees || []).some(a => a.code === code)).map(t => ({...t, me: t.attendees.find(a => a.code === code)}));
+
+let TRF = {q: '', year: ''};
+VIEWS.training = function () {
+  const all = trList(); const adm = isAdmin();
+  const years = [...new Set(all.map(t => (t.dateFrom || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  const list = all.filter(t => (!TRF.year || (t.dateFrom || '').startsWith(TRF.year)) && (!TRF.q || (t.title + ' ' + (t.provider || '') + ' ' + (t.trainer || '') + ' ' + (t.attendees || []).map(a => a.name).join(' ')).toLowerCase().includes(TRF.q.toLowerCase())));
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Training')}</h2><div class="sub">Competency training attended with the company · each staff's record shows in their portfolio (Staff → Portfolio)</div></div>
+    <div class="row">${adm ? `<button class="btn p" id="trNew">+ Record training</button>` : ''}<button class="btn" id="trCsv">${t('Export CSV')}</button></div></div>
+    <div class="card"><div class="row" style="margin-bottom:12px"><select class="in" style="width:auto" id="trY"><option value="">All years</option>${years.map(y => `<option ${TRF.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      <input class="in" style="max-width:260px" id="trQ" placeholder="${t('Search')} training, trainer or staff…" value="${esc(TRF.q)}"><span class="sp"></span><span class="small muted">${list.length} session(s)</span></div>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Training</th><th>Category</th><th>Provider / trainer</th><th>Duration</th><th class="n">Staff</th><th>Certificate</th><th>Files</th></tr></thead><tbody>
+    ${list.map(x => `<tr class="click" data-go="#/trainingrec/${esc(x.id)}"><td>${trDates(x)}</td><td><b>${esc(x.title)}</b><div class="small muted">${esc((x.description || '').split('\n')[0].slice(0, 90))}</div></td><td class="small">${esc(x.category || '')}</td>
+      <td class="small">${esc(x.provider || '')}${x.trainer ? '<br>' + esc(x.trainer) : ''}</td><td class="small">${esc(x.duration || '')}</td><td class="n">${(x.attendees || []).length}</td><td>${trCertChip(x)}</td><td class="small">${(x.files || []).length || ''}</td></tr>`).join('') || `<tr><td colspan="8" class="muted">No training recorded yet.</td></tr>`}
+    </tbody></table></div></div>`;
+  $('#trY').onchange = e => { TRF.year = e.target.value; render(); };
+  $('#trQ').oninput = e => { TRF.q = e.target.value; clearTimeout(TRF._t); TRF._t = setTimeout(() => { render(); const q = $('#trQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
+  bindGo();
+  if (adm) $('#trNew').onclick = () => trForm(null);
+  $('#trCsv').onclick = () => downloadCSV('training-records.csv', [['Date from', 'Date to', 'Training', 'Category', 'Type', 'Provider', 'Trainer', 'Venue', 'Duration', 'Hours', 'Funding', 'Certificate valid until', 'Staff ID', 'Staff', 'Department', 'Result'],
+    ...list.flatMap(x => (x.attendees || []).map(a => [dmy(x.dateFrom), dmy(x.dateTo), x.title, x.category, x.type, x.provider, x.trainer, x.venue, x.duration, x.hours, x.funding, dmy(trExpiry(x)), a.code, a.name, deptName(a.dept), a.result || 'Attended']))]);
+};
+VIEWS.trainingrec = function (id) {
+  const doc = S.docs.training[id]; if (!doc) { $('#main').innerHTML = '<div class="card">Training record not found.</div>'; return; }
+  const x = {id, ...doc.data}; const adm = isAdmin(); const mine = isAdmin() ? null : myDepts();
+  const att = (x.attendees || []).filter(a => !mine || mine.includes(a.dept));
+  $('#main').innerHTML = `<div class="ph"><div><a href="#/training" class="small">← ${t('Training')}</a><h2>${esc(x.title)}</h2><div class="sub">${trDates(x)} · ${esc(x.duration || '')} · ${esc(x.category || '')}</div></div>
+    <div class="row">${adm ? `<button class="btn" id="trEdit">Edit</button>` : ''}<button class="btn" id="trPrint">⎙ ${t('Print')}</button></div></div>
+    <div class="grid g2"><div class="card"><h3>Details</h3><table class="kv">
+      <tr><td class="muted">Type</td><td>${esc([x.type, x.mode].filter(Boolean).join(' · '))}</td></tr><tr><td class="muted">Provider</td><td>${esc(x.provider || '')}</td></tr>
+      <tr><td class="muted">Trainer</td><td>${esc(x.trainer || '')}</td></tr><tr><td class="muted">Venue</td><td>${esc(x.venue || '')}</td></tr>
+      <tr><td class="muted">Hours</td><td>${esc(x.hours || '')}</td></tr><tr><td class="muted">Funding</td><td>${esc(x.funding || '')}</td></tr>
+      <tr><td class="muted">Certificate</td><td>${trCertChip(x)}</td></tr><tr><td class="muted">Attendance form</td><td>${esc(x.formRef || '')}</td></tr></table></div>
+    <div class="card"><h3>Description / course content</h3><div style="white-space:pre-wrap">${esc(x.description || '')}</div></div></div>
+    <div class="card"><h3>Staff attended <small>· ${att.length}${mine ? ' in your department(s)' : ''}</small></h3><div class="tbl-wrap"><table class="t"><thead><tr><th>No</th><th>Staff ID</th><th>${t('Name')}</th><th>${t('Department')}</th><th>Result</th><th>Remarks</th></tr></thead><tbody>
+    ${att.map((a, i) => `<tr class="${S.docs.staff[a.code] ? 'click' : ''}" data-go="${S.docs.staff[a.code] ? '#/portfolio/' + esc(a.code) : ''}"><td>${i + 1}</td><td>${esc(a.code || '-')}</td><td>${esc(a.name)}</td><td>${esc(deptName(a.dept))}</td><td>${esc(a.result || 'Attended')}</td><td class="small">${esc(a.note || '')}</td></tr>`).join('')}</tbody></table></div></div>
+    ${adm ? `<div class="card"><h3>Files <small>· attendance sheet, course outline, certificates · HR only</small></h3>
+      ${(x.files || []).map((f, i) => `<div class="row" style="margin-bottom:4px"><span>📄 ${esc(f.name)}</span><span class="small muted">${dmyt(f.at)}</span><span class="sp"></span><button class="btn sm" data-fv="${i}">View</button><button class="btn sm d" data-fd="${i}">Remove</button></div>`).join('') || '<div class="small muted">No files yet.</div>'}
+      <label class="btn sm" style="cursor:pointer;margin-top:6px">⬆ Add file (PDF or photo)<input type="file" id="trFile" accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label></div>` : ''}`;
+  bindGo();
+  $('#trPrint').onclick = () => outputDoc(letterhead('TRAINING RECORD', x.title + ' · ' + trDates(x)) + `<table><tr><th style="width:22%">Training</th><td>${esc(x.title)}</td></tr><tr><th>Date</th><td>${trDates(x)}</td></tr><tr><th>Duration / hours</th><td>${esc([x.duration, x.hours ? x.hours + ' hours' : ''].filter(Boolean).join(' · '))}</td></tr>
+    <tr><th>Category / type</th><td>${esc([x.category, x.type, x.mode].filter(Boolean).join(' · '))}</td></tr><tr><th>Provider / trainer</th><td>${esc([x.provider, x.trainer].filter(Boolean).join(' · '))}</td></tr><tr><th>Venue</th><td>${esc(x.venue || '')}</td></tr>
+    <tr><th>Certificate</th><td>${trExpiry(x) ? 'Valid until ' + dmy(trExpiry(x)) : 'No expiry'}</td></tr><tr><th>Description</th><td style="white-space:pre-wrap">${esc(x.description || '')}</td></tr></table>
+    <h4>Staff attended (${att.length})</h4><table><tr><th>No</th><th>Staff ID</th><th>Name</th><th>Department</th><th>Result</th></tr>${att.map((a, i) => `<tr><td class="c">${i + 1}</td><td>${esc(a.code || '-')}</td><td>${esc(a.name)}</td><td>${esc(deptName(a.dept))}</td><td>${esc(a.result || 'Attended')}</td></tr>`).join('')}</table>
+    <table class="sig"><tr><td>Prepared by (HR)<br><br><br>Name / Date:</td><td>Verified by<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, 'Training record');
+  if (!adm) return;
+  $('#trEdit').onclick = () => trForm(id);
+  const saveFiles = async files => { const cur = S.docs.training[id]; await save('training', id, 'ALL', {...clone(cur.data), files}, cur.updated_at); };
+  const f = $('#trFile'); f.onchange = async () => {
+    let file = f.files[0]; if (!file) return;
+    if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(file.type)) { toast('Upload a PDF, JPG, PNG or WEBP file', true); return; }
+    try { file = await shrinkImage(file); if (file.size > 20 * 1024 * 1024) { toast('File is larger than 20 MB', true); return; }
+      const ext = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      const path = `training/${id}/${Date.now()}.${ext}`; toast('Uploading…');
+      const {error} = await sb.storage.from('scans').upload(path, file, {contentType: file.type}); if (error) throw error;
+      try { await saveFiles([...(S.docs.training[id].data.files || []), {path, name: f.files[0].name, at: new Date().toISOString()}]); } catch (e) { await sb.storage.from('scans').remove([path]).catch(() => {}); throw e; }
+      toast('File added'); render();
+    } catch (e) { toast('Upload failed: ' + errMsg(e), true); }
+  };
+  document.querySelectorAll('[data-fv]').forEach(b => b.onclick = async () => { const fl = x.files[+b.dataset.fv]; const w = window.open('', '_blank'); const {data, error} = await sb.storage.from('scans').createSignedUrl(fl.path, 300); if (error || !data) { w && w.close(); toast('Cannot open the file', true); return; } if (w) w.location = data.signedUrl; else location.href = data.signedUrl; });
+  document.querySelectorAll('[data-fd]').forEach(b => b.onclick = async () => { const fl = x.files[+b.dataset.fd]; if (!confirm('Remove ' + fl.name + '?')) return; try { await saveFiles(x.files.filter(z => z.path !== fl.path)); await sb.storage.from('scans').remove([fl.path]); render(); } catch (e) { toast(errMsg(e), true); } });
+};
+function trForm(id) {
+  const doc = id ? S.docs.training[id] : null; const x = doc ? clone(doc.data) : {type: 'External', mode: 'Theory & practical', category: TR_CATS[0], attendees: [], formRef: 'F27'};
+  const sel = new Map((x.attendees || []).map(a => [a.code || a.name, a]));
+  const staff = staffList().filter(s => s.active !== false || sel.has(s.code));
+  const byDept = deptList().map(d => [d, staff.filter(s => s.dept === d.code)]).filter(([, l]) => l.length);
+  const others = (x.attendees || []).filter(a => !a.code);
+  const opt = (arr, v) => arr.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('');
+  modal(`<h3>${doc ? 'Edit training' : 'Record training'}</h3>
+    <label class="f"><span>Training title</span><input class="in" name="title" value="${esc(x.title)}" placeholder="e.g. Forklift Safe Handling and Safety Awareness"></label>
+    <label class="f"><span>Description / course content</span><textarea class="in" name="description" rows="4">${esc(x.description)}</textarea></label>
+    <div class="grid g4"><label class="f"><span>Start date</span><input class="in" type="date" name="dateFrom" value="${esc(x.dateFrom)}"></label><label class="f"><span>End date</span><input class="in" type="date" name="dateTo" value="${esc(x.dateTo)}"></label>
+      <label class="f"><span>Duration</span><input class="in" name="duration" value="${esc(x.duration)}" placeholder="1 day (9am–5pm)"></label><label class="f"><span>Hours</span><input class="in num" type="number" min="0" step="0.5" name="hours" value="${esc(x.hours)}"></label></div>
+    <div class="grid g4"><label class="f"><span>Category</span><select class="in" name="category">${opt(TR_CATS, x.category)}</select></label><label class="f"><span>Internal / external</span><select class="in" name="type">${opt(['Internal', 'External'], x.type)}</select></label>
+      <label class="f"><span>Type of training</span><select class="in" name="mode">${opt(['Theory', 'Practical', 'Theory & practical'], x.mode)}</select></label><label class="f"><span>Certificate valid (years)</span><input class="in num" type="number" min="0" name="validYears" value="${esc(x.validYears)}" placeholder="blank = none"></label></div>
+    <div class="grid g4"><label class="f"><span>Training provider</span><input class="in" name="provider" value="${esc(x.provider)}"></label><label class="f"><span>Trainer</span><input class="in" name="trainer" value="${esc(x.trainer)}"></label>
+      <label class="f"><span>Venue</span><input class="in" name="venue" value="${esc(x.venue)}"></label><label class="f"><span>Funding</span><input class="in" name="funding" value="${esc(x.funding)}" placeholder="HRD Corp / Company"></label></div>
+    <label class="f"><span>Attendance form ref</span><input class="in" name="formRef" value="${esc(x.formRef)}" style="max-width:220px"></label>
+    <h4 style="margin:10px 0 4px">Staff attended <small class="muted">· tick everyone on the attendance sheet</small></h4>
+    <div style="max-height:260px;overflow:auto;border:1px solid var(--line,#e5e0ef);border-radius:10px;padding:8px">
+    ${byDept.map(([d, l]) => `<div style="margin-bottom:6px"><b class="small">${esc(deptName(d.code))}</b> <a href="#" class="small" data-all="${esc(d.code)}">tick all</a><div class="grid g3">${l.map(s => `<label class="small"><input type="checkbox" data-att="${esc(s.code)}" data-dept="${esc(s.dept)}" ${sel.has(s.code) ? 'checked' : ''}> ${esc(s.name)}</label>`).join('')}</div></div>`).join('')}</div>
+    <label class="f" style="margin-top:6px"><span>Others not in staff list (one name per line, e.g. agency workers)</span><textarea class="in" name="others" rows="2">${esc(others.map(a => a.name).join('\n'))}</textarea></label>
+    <div class="small muted">Do not record IC numbers here.</div>
+    <div id="trErr" class="err hide"></div>
+    <div class="row" style="margin-top:12px">${doc ? `<button class="btn d" id="trDel">${t('Delete')}</button>` : ''}<span class="sp"></span><button class="btn" id="trC">${t('Cancel')}</button><button class="btn p" id="trS">${t('Save')}</button></div>`, box => {
+    const q = s => box.querySelector(s); box.style.maxWidth = '980px';
+    box.querySelectorAll('[data-all]').forEach(a => a.onclick = e => { e.preventDefault(); const cbs = [...box.querySelectorAll(`[data-dept="${a.dataset.all}"]`)]; const on = cbs.some(c => !c.checked); cbs.forEach(c => c.checked = on); });
+    q('#trC').onclick = closeModal;
+    q('#trS').onclick = async () => {
+      const o = {...x}; box.querySelectorAll('[name]').forEach(el => { if (el.name !== 'others') o[el.name] = el.value.trim(); });
+      o.hours = o.hours === '' ? '' : +o.hours; o.validYears = o.validYears === '' ? '' : +o.validYears;
+      const err = q('#trErr'); const fail = m => { err.textContent = m; err.classList.remove('hide'); };
+      if (!o.title || !o.dateFrom) return fail('Training title and start date are required.');
+      if (o.dateTo && o.dateTo < o.dateFrom) return fail('End date is before the start date.');
+      o.attendees = [...box.querySelectorAll('[data-att]:checked')].map(c => { const s = S.docs.staff[c.dataset.att].data; const old = sel.get(s.code) || {}; return {code: s.code, name: s.name, dept: s.dept, result: old.result || 'Attended', note: old.note || ''}; });
+      q('[name=others]').value.split('\n').map(v => v.replace(/\s+/g, ' ').trim().toUpperCase()).filter(Boolean).forEach(n => o.attendees.push({code: '', name: n, dept: '', result: (sel.get(n) || {}).result || 'Attended'}));
+      if (!o.attendees.length) return fail('Tick at least one staff.');
+      const nid = id || 'TR' + o.dateFrom.replace(/-/g, '') + '-' + Date.now().toString(36).slice(-4).toUpperCase();
+      try { await save('training', nid, 'ALL', o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); go('#/trainingrec/' + nid); render(); } catch (e) { fail(errMsg(e)); }
+    };
+    const d = q('#trDel'); if (d) d.onclick = async () => { if (!confirm('Delete this training record? Staff portfolios will no longer show it.')) return; try { const paths = (x.files || []).map(f => f.path); await del('training', id); if (paths.length) await sb.storage.from('scans').remove(paths).catch(() => {}); closeModal(); go('#/training'); } catch (e) { toast(errMsg(e), true); } };
+  });
+}
+
+/* ---- staff portfolio: one page per staff */
+VIEWS.portfolio = function (code) {
+  const sd = S.docs.staff[code]; if (!sd) { $('#main').innerHTML = '<div class="card">Staff not found (or not in your department).</div>'; return; }
+  const s = sd.data; const trs = trOf(code); const h = S.docs.health[code] ? {...S.docs.health[code].data} : null; const hv = h ? hEval(h) : null;
+  const apprs = Object.entries(S.docs.appraisal).filter(([, d]) => d.data.staff === code).sort(([, a], [, b]) => b.data.year - a.data.year);
+  const warns = warningsOf(code);
+  const hrs = trs.reduce((n, x) => n + (+x.hours || 0), 0);
+  $('#main').innerHTML = `<div class="ph"><div><a href="#/staff" class="small">← ${t('Staff')}</a><h2>${esc(s.name)}</h2><div class="sub">${esc(code)} · ${esc(s.position || '')} · ${esc(deptName(s.dept))} · joined ${dmy(s.joinDate)}${s.superior ? ' · reports to ' + esc(s.superior) : ''}</div></div>
+    <div class="row">${isAdmin() ? `<button class="btn" id="pfEdit">Edit profile</button>` : ''}<button class="btn" id="pfPrint">⎙ Print portfolio</button></div></div>
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="stat"><div class="k">Competency training</div><div class="v">${trs.length}</div><div class="s">${hrs ? hrs + ' hours recorded' : 'sessions attended'}</div></div>
+      <div class="stat"><div class="k">Certificates expired / due</div><div class="v" style="color:${trs.some(x => trExpiry(x) && hStat(trExpiry(x), true).k !== 'ok') ? 'var(--red)' : 'inherit'}">${trs.filter(x => trExpiry(x) && hStat(trExpiry(x), true).k !== 'ok').length}</div><div class="s">with an expiry date</div></div>
+      <div class="stat"><div class="k">Vaccine & training</div><div class="v" style="font-size:18px">${hv ? hChip({k: hv.worst === 'ok' ? 'ok' : hv.worst === 'due' ? 'due' : 'expired', t: hv.worst === 'ok' ? 'All valid' : hv.worst === 'due' ? 'Due soon' : 'Action needed'}) : '<span class="muted">Not on register</span>'}</div><div class="s">typhoid · food handler · halal</div></div>
+      <div class="stat"><div class="k">Formal warnings</div><div class="v" style="color:${warns.length ? 'var(--red)' : 'inherit'}">${warns.length}</div><div class="s">${warns.length ? 'latest ' + esc(warns[warns.length - 1].decision) : 'none'}</div></div></div>
+    <div class="card"><h3>Competency training <small>· with the company</small></h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Training</th><th>Description</th><th>Provider / trainer</th><th>Duration</th><th>Result</th><th>Certificate</th></tr></thead><tbody>
+      ${trs.map(x => `<tr class="click" data-go="#/trainingrec/${esc(x.id)}"><td>${trDates(x)}</td><td><b>${esc(x.title)}</b><div class="small muted">${esc(x.category || '')}</div></td><td class="small" style="max-width:340px">${esc((x.description || '').replace(/\n/g, ' · ').slice(0, 220))}</td><td class="small">${esc(x.provider || '')}${x.trainer ? '<br>' + esc(x.trainer) : ''}</td><td class="small">${esc(x.duration || '')}</td><td>${esc(x.me.result || 'Attended')}</td><td>${trCertChip(x)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No training recorded.</td></tr>'}</tbody></table></div></div>
+    <div class="grid g2"><div class="card"><h3>Vaccine & food handler <small>· F21</small></h3>${h ? `<table class="kv"><tr><td class="muted">Typhoid injection expiry</td><td>${dmy(h.typhoidExp) || '-'} ${hChip(hv.ty)}</td></tr><tr><td class="muted">Food handler training</td><td>${dmy(h.foodHandlerDate) || '-'} ${hChip(hv.fh)}</td></tr><tr><td class="muted">Halal awareness training</td><td>${dmy(h.halalDate) || '-'} ${hv.halalExp ? '· next due ' + dmy(hv.halalExp) : ''} ${hChip(hv.ha)}</td></tr></table>` : '<div class="muted">Not on the Vaccine & Training register.</div>'}</div>
+      <div class="card"><h3>Appraisals</h3>${apprs.length ? `<table class="kv">${apprs.map(([id, d]) => { const c = apprCalc(d.data); return `<tr class="click" data-go="#/appraisal/${esc(id)}"><td>${esc(d.data.year)}</td><td>${c.final === null ? '–' : fmt(c.final)}</td><td>${c.band ? esc(c.band.name) : ''}</td><td>${chip(d.data.status || 'Draft')}</td></tr>`; }).join('')}</table>` : '<div class="muted">No appraisals.</div>'}
+      ${warns.length ? `<h4 style="margin-top:10px">Warnings</h4>${warns.map(w => `<div class="small"><a href="#/case/${esc(w.id)}">${dmy(w.warnDate)}</a> · ${warnChip(w.decision)} ${esc((w.desc || '').slice(0, 60))}</div>`).join('')}` : ''}</div></div>`;
+  bindGo();
+  if (isAdmin()) $('#pfEdit').onclick = () => staffForm(code);
+  $('#pfPrint').onclick = () => outputDoc(letterhead('STAFF TRAINING & COMPETENCY RECORD', `${code} · printed ${dmy(todayISO())}`) +
+    `<table><tr><th style="width:18%">Name</th><td>${esc(s.name)}</td><th style="width:14%">Staff ID</th><td>${esc(code)}</td></tr><tr><th>Position</th><td>${esc(s.position || '')}</td><th>Department</th><td>${esc(deptName(s.dept))}</td></tr><tr><th>Join date</th><td>${dmy(s.joinDate)}</td><th>Immediate superior</th><td>${esc(s.superior || '')}</td></tr></table>
+    <h4>Competency training attended (${trs.length}${hrs ? ' · ' + hrs + ' hours' : ''})</h4><table><tr><th>No</th><th>Date</th><th>Training</th><th>Description</th><th>Provider / trainer</th><th>Duration</th><th>Result</th><th>Certificate valid until</th></tr>
+    ${trs.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${trDates(x)}</td><td>${esc(x.title)}</td><td style="font-size:10px">${esc((x.description || '').replace(/\n/g, '; '))}</td><td>${esc([x.provider, x.trainer].filter(Boolean).join(' / '))}</td><td>${esc(x.duration || '')}</td><td>${esc(x.me.result || 'Attended')}</td><td>${trExpiry(x) ? dmy(trExpiry(x)) : '-'}</td></tr>`).join('') || '<tr><td colspan="8">None recorded</td></tr>'}</table>
+    ${h ? `<h4>Vaccine & food handler (F21)</h4><table><tr><th>Typhoid injection expiry</th><th>Food handler training</th><th>Halal awareness training</th><th>Halal next due</th></tr><tr><td>${dmy(h.typhoidExp) || '-'}</td><td>${dmy(h.foodHandlerDate) || '-'}</td><td>${dmy(h.halalDate) || '-'}</td><td>${dmy(hv.halalExp) || '-'}</td></tr></table>` : ''}
+    <table class="sig"><tr><td>Prepared by (HR)<br><br><br>Name / Date:</td><td>Staff acknowledgement<br><br><br>Name / Date:</td><td>Head of Department<br><br><br>Name / Date:</td></tr></table>`, s.name + ' portfolio');
+};
+
 /* =================================================================== reports (monthly / yearly / batch print) */
 const REPORTS = [
   ['appr-summary', 'Appraisal – yearly summary', 'year'],
@@ -1541,18 +1685,19 @@ VIEWS.reports = function () {
 let STF = {q: '', dept: '', inactive: false};
 VIEWS.staff = function () {
   const list = staffList().filter(s => (STF.inactive || s.active !== false) && (!STF.dept || s.dept === STF.dept) && (!STF.q || (s.name + s.code + (s.short || '')).toLowerCase().includes(STF.q.toLowerCase())));
-  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Staff')}</h2><div class="sub">${isAdmin() ? 'HR keeps this list. Employee ID is the key used by appraisals and scorecards.' : 'Staff in your department(s).'}</div></div>
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Staff')}</h2><div class="sub">${isAdmin() ? 'HR keeps this list. Click a staff to open the portfolio (training, vaccine, appraisals).' : 'Staff in your department(s). Click a staff to open the portfolio.'}</div></div>
     <div class="row">${isAdmin() ? `<button class="btn p" id="stNew">+ ${t('Add staff')}</button>` : ''}<button class="btn" id="stCsv">${t('Export CSV')}</button></div></div>
     <div class="card"><div class="row" style="margin-bottom:12px"><input class="in" style="max-width:240px" id="stQ" placeholder="${t('Search')}…" value="${esc(STF.q)}">
     <select class="in" style="width:auto" id="stD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${deptList().map(d => `<option value="${esc(d.code)}" ${STF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
     <label class="small"><input type="checkbox" id="stI" ${STF.inactive ? 'checked' : ''}> show inactive</label><span class="sp"></span><span class="small muted">${list.length} staff</span></div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>Short name</th><th>${t('Position')}</th><th>Grade</th><th>Join date</th><th>${t('Department')}</th><th>Appraised under</th><th>Immediate superior</th><th>Performance record</th><th>Active</th></tr></thead><tbody>
-    ${list.map(s => `<tr class="${isAdmin() ? 'click' : ''}" data-st="${esc(s.code)}"><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.short)}</td><td>${esc(s.position)}</td><td>${esc(s.grade)}</td><td>${dmy(s.joinDate)}</td><td>${esc(deptName(s.dept))}</td><td>${esc(deptName(s.apprGroup || s.dept))}</td><td>${esc(s.superior)}</td><td>${s.scorecard ? '<span class="chip b0">Monthly + yearly</span>' : '<span class="chip c-Draft">Yearly only</span>'}</td><td>${s.active === false ? 'No' : 'Yes'}</td></tr>`).join('')}
+    ${list.map(s => `<tr class="click" data-st="${esc(s.code)}" title="Open portfolio"><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.short)}</td><td>${esc(s.position)}</td><td>${esc(s.grade)}</td><td>${dmy(s.joinDate)}</td><td>${esc(deptName(s.dept))}</td><td>${esc(deptName(s.apprGroup || s.dept))}</td><td>${esc(s.superior)}</td><td>${s.scorecard ? '<span class="chip b0">Monthly + yearly</span>' : '<span class="chip c-Draft">Yearly only</span>'}</td><td>${s.active === false ? 'No' : 'Yes'}</td></tr>`).join('')}
     </tbody></table></div></div>`;
   $('#stQ').oninput = e => { STF.q = e.target.value; clearTimeout(STF._t); STF._t = setTimeout(() => { render(); const q = $('#stQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
   $('#stD').onchange = e => { STF.dept = e.target.value; render(); };
   $('#stI').onchange = e => { STF.inactive = e.target.checked; render(); };
-  if (isAdmin()) { document.querySelectorAll('[data-st]').forEach(r => r.onclick = () => staffForm(r.dataset.st)); $('#stNew').onclick = () => staffForm(null); }
+  document.querySelectorAll('[data-st]').forEach(r => r.onclick = () => go('#/portfolio/' + encodeURIComponent(r.dataset.st)));
+  if (isAdmin()) $('#stNew').onclick = () => staffForm(null);
   $('#stCsv').onclick = () => downloadCSV('staff.csv', [['Employee ID', 'Name', 'Short name', 'Position', 'Grade', 'Join date', 'Department', 'Appraised under', 'Immediate superior', 'Performance record', 'Active'], ...list.map(s => [s.code, s.name, s.short, s.position, s.grade, dmy(s.joinDate), deptName(s.dept), deptName(s.apprGroup || s.dept), s.superior, s.scorecard ? 'Monthly scorecard + yearly appraisal' : 'Yearly appraisal only', s.active === false ? 'No' : 'Yes'])]);
 };
 function staffForm(code) {
