@@ -312,6 +312,7 @@ function caseNext(c) {
   return {'Draft': 'Complete the case, print it (or download Word) and give the form to the employee', 'Issued to employee': caseOverdue(c) ? 'Written reply overdue (due ' + dmy(c.responseDue) + ')' : 'Waiting for the written reply (due ' + dmy(c.responseDue) + ')',
     'Response received': 'HR to review the reply and record the decision', 'Submitted to HR': 'HR to review and record the decision', 'Decided': 'Get signatures, then file original with HR', 'Filed': 'Completed'}[c.status || 'Draft'];
 }
+const caseHod = c => c.reportingHod || ((S.docs.staff[c.staffCode] || {data: {}}).data.superior) || '';  // reporting HOD = immediate superior unless HR changed it
 const caseSuspension = c => [c.suspend && c.suspend.on ? `Suspension without pay ${c.suspend.days || '?'} day(s) from ${dmy(c.suspend.from)}` : '', c.meal && c.meal.on ? `Free meal suspended ${c.meal.days || '?'} day(s) from ${dmy(c.meal.from)}` : ''].filter(Boolean).join('; ');
 // view of a case as a warning-register row
 const wv = w => ({...w, warnDate: w.decisionDate || w.incidentDate || w.date, issuedBy: w.approvedBy, letterRef: w.no, ackDate: (w.ack || {}).signed ? 'Signed' : ((w.ack || {}).refused ? 'Refused – witness ' + ((w.ack || {}).witness || '') : ''), desc: caseSummary(w), extra: caseSuspension(w)});
@@ -634,7 +635,7 @@ function letterhead(title, ref) {
   <div style="text-align:right"><div style="font-weight:700;font-size:15px">${esc(title)}</div><div style="font-size:11px;color:#555">${esc(ref || '')}</div></div></div>`;
 }
 const PRINT_CSS = `body{font:11.5px/1.4 Arial,sans-serif;color:#111;margin:18px}table{border-collapse:collapse;width:100%;margin-bottom:10px}td,th{border:1px solid #999;padding:4px 6px;vertical-align:top}th{background:#eee;text-align:left}
-.n{text-align:right}.c{text-align:center}h4{margin:12px 0 4px;font-size:12.5px}.sig td{height:60px;width:33%}.bm{display:block;color:#555;font-style:italic;font-size:10.5px}@page{size:A4;margin:12mm}`;
+.n{text-align:right}.c{text-align:center}h4{margin:12px 0 4px;font-size:12.5px}.sig td{height:60px;width:33%}.bm{display:block;color:#555;font-style:italic;font-size:10.5px}@page{size:A4;margin:12mm 12mm 15mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9px Arial,sans-serif;color:#666}}`;
 let CAPTURE = null;  // when an array, print functions collect their HTML instead of opening a window (batch printing)
 function outputDoc(html, title) {
   if (CAPTURE) { CAPTURE.push(html); return; }
@@ -913,7 +914,7 @@ VIEWS.capa = function (arg) {
     <select class="in" style="width:auto" id="cfF"><option value="">All forms</option><option value="MisConduct" ${CF.form === 'MisConduct' ? 'selected' : ''}>MisConduct</option><option value="Attendance" ${CF.form === 'Attendance' ? 'selected' : ''}>Attendance Issue</option></select>
     <select class="in" style="width:auto" id="cfS">${[['open', 'Open (not filed)'], ['overdue', 'Response overdue'], ...CASE_STATUS.filter(x => x !== 'Submitted to HR').map(x => [x, csl(x)]), ['all', 'All']].map(([v, l]) => `<option value="${v}" ${CF.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${list.length} cases</span></div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Ref no</th><th>Incident</th><th>${t('Department')}</th><th>Staff</th><th>Form</th><th>Type of issue</th><th>Response due</th><th>Decision</th><th>${t('Status')}</th></tr></thead><tbody>
-    ${list.map(c => `<tr class="click" data-go="#/case/${esc(c.id)}"><td>${esc(c.no)}</td><td>${dmy(c.incidentDate)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(formLabel(c.formType))}</td><td>${esc((c.types || []).join(', '))}</td><td>${caseOverdue(c) ? `<span style="color:var(--red);font-weight:600">${dmy(c.responseDue)} overdue</span>` : dmy(c.responseDue)}</td><td>${isWarning(c.decision) ? warnChip(c.decision) : esc(c.decision || '')}${caseSuspension(c) ? '<div class="small" style="color:var(--red)">' + esc(caseSuspension(c)) + '</div>' : ''}</td><td>${chip(c.status || 'Draft', c.status === 'Filed' ? 'Closed' : c.status === 'Decided' ? 'Approved' : c.status === 'Draft' ? 'Draft' : 'Open')}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No show cause cases.</td></tr>'}
+    ${list.map(c => `<tr class="click" data-go="#/case/${esc(c.id)}"><td>${esc(c.no)}</td><td>${dmy(c.incidentDate)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(caseHod(c))}</td><td>${esc(formLabel(c.formType))}</td><td>${esc((c.types || []).join(', '))}</td><td>${caseOverdue(c) ? `<span style="color:var(--red);font-weight:600">${dmy(c.responseDue)} overdue</span>` : dmy(c.responseDue)}</td><td>${isWarning(c.decision) ? warnChip(c.decision) : esc(c.decision || '')}${caseSuspension(c) ? '<div class="small" style="color:var(--red)">' + esc(caseSuspension(c)) + '</div>' : ''}</td><td>${chip(c.status || 'Draft', c.status === 'Filed' ? 'Closed' : c.status === 'Decided' ? 'Approved' : c.status === 'Draft' ? 'Draft' : 'Open')}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No show cause cases.</td></tr>'}
     </tbody></table></div></div>`;
   bindGo();
   $('#cfD').onchange = e => { CF.dept = e.target.value; render(); };
@@ -968,7 +969,8 @@ VIEWS.case = function (id) {
     <label class="f"><span>Employee name</span><input class="in" value="${esc(W.staffName)}" disabled></label>
     <label class="f"><span>Staff ID</span><input class="in" value="${esc(W.staffCode)}" disabled></label>
     <label class="f"><span>Position</span><input class="in" data-b="position" value="${esc(W.position)}" ${ro}></label>
-    <label class="f"><span>Work station</span><input class="in" data-b="workStation" value="${esc(W.workStation)}" ${ro}></label></div>
+    <label class="f"><span>Work station</span><input class="in" data-b="workStation" value="${esc(W.workStation)}" ${ro}></label>
+    <label class="f"><span>Reporting HOD</span><input class="in" data-b="reportingHod" list="hodList" value="${esc(caseHod(W))}" ${ro}><datalist id="hodList">${[...new Set(staffList().filter(x => x.active !== false && (x.apprGroup === 'SUP' || x.grade === 'Managerial')).map(x => x.name))].map(n => `<option value="${esc(n)}">`).join('')}</datalist></label></div>
     <div class="small muted">IC / Passport No. is not stored in the app (PDPA). Write it on the printed form.</div></div>
   <div class="card"><h3>Butiran Kes / Case Details <small>· ${att ? 'Attendance Issue' : 'MisConduct'}</small></h3>
     <div class="grid g4"><label class="f"><span>Date of incident${att ? ' (earliest date if several)' : ''}</span><input class="in" type="date" data-b="incidentDate" value="${esc(W.incidentDate)}" ${ro}></label></div>
@@ -1192,10 +1194,11 @@ function printCase(c, doc) {
   const title = att ? 'BORANG PENGURUSAN TATATERTIB (ISU KEHADIRAN)<br>EMPLOYEE DISCIPLINARY MANAGEMENT FORM (ATTENDANCE ISSUE)' : 'BORANG PENGURUSAN TATATERTIB<br>EMPLOYEE DISCIPLINARY MANAGEMENT FORM';
   const decisionRow = ([en, bm]) => `${bx(c.decision === en)} ${bm} / ${en}`;
   outputDoc(`<style>.hd td{border:1px solid #999}.sec{background:#ece4f8;font-weight:700}.box{height:70px}</style>
+  <div style="text-align:center;font-weight:800;font-size:16px;letter-spacing:.5px;margin-bottom:6px">STAFF SHOW CAUSE LETTER</div>
   <table class="hd"><tr><td style="width:58%"><b>GFB FOOD SDN. BHD.</b><br><b>${title}</b></td><td><b>Rev2607</b><br>Ref: <b>${esc(c.no || 'GFB/HR/EMP/__/____')}</b><br>Date: ${dmy(c.issueDate)}</td></tr></table>
   <table><tr><td class="sec" colspan="2">BUTIRAN PEKERJA / EMPLOYEE DETAILS</td></tr>
     <tr><td style="width:35%">Nama Pekerja / Employee Name</td><td>${blank(c.staffName)}</td></tr><tr><td>No. K/P / IC No. / Passport No.</td><td>&nbsp;</td></tr>
-    <tr><td>ID Pekerja / Staff ID</td><td>${blank(c.staffCode)}</td></tr><tr><td>Jawatan / Position</td><td>${blank(c.position)}</td></tr><tr><td>Stesen Kerja / Work Station</td><td>${blank(c.workStation)}</td></tr></table>
+    <tr><td>ID Pekerja / Staff ID</td><td>${blank(c.staffCode)}</td></tr><tr><td>Jawatan / Position</td><td>${blank(c.position)}</td></tr><tr><td>Stesen Kerja / Work Station</td><td>${blank(c.workStation)}</td></tr><tr><td>Ketua Jabatan / Reporting HOD</td><td>${blank(caseHod(c))}</td></tr></table>
   <table><tr><td class="sec" colspan="2">BUTIRAN KES${att ? ' / ISU KETIDAKHADIRAN' : ''} / CASE DETAILS${att ? ' / ATTENDANCE ISSUE' : ''}</td></tr>
     <tr><td style="width:35%">Tarikh Kejadian / Date of Incident</td><td>${dmy(c.incidentDate)}</td></tr>
     <tr><td colspan="2"><b>${att ? 'JENIS ISU KETIDAKHADIRAN / TYPE OF ATTENDANCE ISSUE' : 'JENIS ISU / TYPE OF ISSUE'}</b><br>${TYPES.map(([en, bm]) => `<span style="display:inline-block;width:49%">${bx((c.types || []).includes(en))} ${bm} / ${en}${en === 'Others' && c.typeOther ? ': ' + esc(c.typeOther) : ''}</span>`).join('')}</td></tr></table>
@@ -1253,7 +1256,7 @@ async function wordCase(c) {
   body.push(table([[cell([p([run('GFB FOOD SDN. BHD.', {bold: true})]), ...title.map(x => p([run(x, {bold: true})]))], {w: Math.round(W * 0.58)}),
     cell([p([run('Rev2607', {bold: true})]), p([run('Ref: '), run(c.no || 'GFB/HR/EMP/__/____', {bold: true})]), p([run('Date: ' + (dmy(c.issueDate) || ''))])], {w: W - Math.round(W * 0.58)})]], [Math.round(W * 0.58), W - Math.round(W * 0.58)]), gap());
   body.push(table([sec('BUTIRAN PEKERJA / EMPLOYEE DETAILS'), kv('Nama Pekerja / Employee Name', c.staffName), kv('No. K/P / IC No. / Passport No.', ''),
-    kv('ID Pekerja / Staff ID', c.staffCode), kv('Jawatan / Position', c.position), kv('Stesen Kerja / Work Station', c.workStation)], half), gap());
+    kv('ID Pekerja / Staff ID', c.staffCode), kv('Jawatan / Position', c.position), kv('Stesen Kerja / Work Station', c.workStation), kv('Ketua Jabatan / Reporting HOD', caseHod(c))], half), gap());
   const typeLines = TYPES.map(([en, bm]) => p([run(`${bx((c.types || []).includes(en))} ${bm} / ${en}${en === 'Others' && c.typeOther ? ': ' + c.typeOther : ''}`)]));
   const mid = Math.ceil(typeLines.length / 2);
   body.push(table([sec(`BUTIRAN KES${att ? ' / ISU KETIDAKHADIRAN' : ''} / CASE DETAILS${att ? ' / ATTENDANCE ISSUE' : ''}`), [cell(p([run('Tarikh Kejadian / Date of Incident')]), {w: two[0]}), cell(p([run(dmy(c.incidentDate))]), {w: two[1]})],
@@ -1291,7 +1294,11 @@ async function wordCase(c) {
   body.push(p([run('Original to HR (personal file) · one copy to employee · contains personal data (PDPA) – do not email or share without HR approval.', {size: 15, italic: true})], 0));
   const file = new D.Document({creator: 'GFB Staff Management', title: (c.no || 'Show cause') + ' ' + (c.staffName || ''),
     styles: {default: {document: {run: {font: FONT, size: 19}}}},
-    sections: [{properties: {page: {size: {width: 11906, height: 16838}, margin: {top: 850, bottom: 850, left: 850, right: 850}}}, children: body}]});
+    sections: [{properties: {page: {size: {width: 11906, height: 16838}, margin: {top: 850, bottom: 850, left: 850, right: 850, header: 400, footer: 400}}},
+      headers: {default: new D.Header({children: [new D.Paragraph({alignment: D.AlignmentType.CENTER, spacing: {after: 120}, children: [run('STAFF SHOW CAUSE LETTER', {bold: true, size: 28})]})]})},
+      footers: {default: new D.Footer({children: [new D.Paragraph({alignment: D.AlignmentType.RIGHT, children: [run((c.no || '') + '   ·   ', {size: 16}),
+        new D.TextRun({font: FONT, size: 16, children: ['Page ', D.PageNumber.CURRENT, ' of ', D.PageNumber.TOTAL_PAGES]})]})]})},
+      children: body}]});
   const blob = await D.Packer.toBlob(file);
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = `${(c.no || 'Show cause').replace(/\//g, '-')} ${c.staffName || ''}.docx`.trim();
@@ -1446,7 +1453,7 @@ function printF21(dept, onlyAction) {
   const rows = f21Rows(dept, onlyAction);
   const note = [dept ? deptName(dept) : '', onlyAction ? 'items needing action only' : ''].filter(Boolean).join(' · ');
   const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this site to print', true); return; }
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(F21.formNo)} ${esc(F21.title)}</title><style>@page{size:A4 landscape;margin:10mm 10mm 12mm}body{margin:0}</style></head><body>${f21Html(rows, note)}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(F21.formNo)} ${esc(F21.title)}</title><style>@page{size:A4 landscape;margin:10mm 10mm 14mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9px Arial,sans-serif;color:#666}}body{margin:0}</style></head><body>${f21Html(rows, note)}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
 }
 function hForm(id) {
   const doc = id ? S.docs.health[id] : null; const h = doc ? clone(doc.data) : {active: true, group: 'Staff', foodHandler: true, halalReq: true, history: []};
@@ -1717,10 +1724,10 @@ function buildReport() {
     const decs = [...DECISION_OPTS.map(x => x[0])];
     const html = `<h4>Summary</h4><table><tr><th>Total</th><th>MisConduct</th><th>Attendance Issue</th>${CASE_STATUS.map(x => `<th>${esc(csl(x))}</th>`).join('')}<th>Response overdue</th></tr><tr><td class="c">${list.length}</td><td class="c">${cnt(c => c.formType !== 'Attendance')}</td><td class="c">${cnt(c => c.formType === 'Attendance')}</td>${CASE_STATUS.map(x => `<td class="c">${cnt(c => (c.status || 'Draft') === x)}</td>`).join('')}<td class="c">${cnt(caseOverdue)}</td></tr></table>
       <h4>Decisions</h4><table><tr>${decs.map(x => `<th class="c">${x}</th>`).join('')}<th class="c">Suspension without pay</th><th class="c">Free meal suspended</th></tr><tr>${decs.map(x => `<td class="c">${cnt(c => c.decision === x)}</td>`).join('')}<td class="c">${cnt(c => (c.suspend || {}).on)}</td><td class="c">${cnt(c => (c.meal || {}).on)}</td></tr></table>
-      <h4>Cases</h4><table><tr><th>Ref no</th><th>Incident</th><th>Dept</th><th>Staff</th><th>Form</th><th>Type of issue / details</th><th>Status</th><th>Decision</th><th>Decision date</th></tr>
+      <h4>Cases</h4><table><tr><th>Ref no</th><th>Incident</th><th>Dept</th><th>Staff</th><th>Reporting HOD</th><th>Form</th><th>Type of issue / details</th><th>Status</th><th>Decision</th><th>Decision date</th></tr>
       ${list.map(c => `<tr><td>${esc(c.no)}</td><td>${dmy(c.incidentDate)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(formLabel(c.formType))}</td><td>${esc(caseSummary(c))}</td><td>${caseOverdue(c) ? 'Response overdue' : esc(c.status)}</td><td>${esc(c.decision)}${caseSuspension(c) ? '<br>' + esc(caseSuspension(c)) : ''}</td><td>${dmy(c.decisionDate)}</td></tr>`).join('') || '<tr><td colspan="9">No cases in this period.</td></tr>'}</table>`;
     return {title: 'SHOW CAUSE / DISCIPLINARY REPORT', sub: `${deptLabel} · ${period}`, html, landscape: true,
-      csv: [['Ref no', 'Incident', 'Department', 'Employee ID', 'Staff', 'Form', 'Type / details', 'Status', 'Decision', 'Suspension / free meal', 'Decision date', 'Approved by'], ...list.map(c => [c.no, dmy(c.incidentDate), deptName(c.dept), c.staffCode, c.staffName, formLabel(c.formType), caseSummary(c), c.status, c.decision, caseSuspension(c), dmy(c.decisionDate), c.approvedBy])]};
+      csv: [['Ref no', 'Incident', 'Department', 'Employee ID', 'Staff', 'Reporting HOD', 'Form', 'Type / details', 'Status', 'Decision', 'Suspension / free meal', 'Decision date', 'Approved by'], ...list.map(c => [c.no, dmy(c.incidentDate), deptName(c.dept), c.staffCode, c.staffName, caseHod(c), formLabel(c.formType), caseSummary(c), c.status, c.decision, caseSuspension(c), dmy(c.decisionDate), c.approvedBy])]};
   }
   if (RP.type === 'warn') {
     const list = Object.values(S.docs.capa).map(d => wv({dept: d.dept, ...d.data})).filter(w => isWarning(w.decision) && deptOK(w.dept) && inPeriod(w.warnDate, RP.from, RP.to))
