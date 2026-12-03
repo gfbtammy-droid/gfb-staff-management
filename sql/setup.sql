@@ -226,6 +226,9 @@ begin
   select * into v_old from docs where coll = p_coll and id = p_id for update;
 
   -- show cause for supervisors / HODs (appraised under SUP) is filed under SUP: HR only, never the HOD's own department
+  if p_coll = 'capa' and v_role <> 'Admin' then
+    raise exception 'Tunjuk sebab direkod oleh HR sahaja / Show cause is recorded by HR only';
+  end if;
   if p_coll = 'capa' and (select d.data->>'apprGroup' from docs d where d.coll = 'staff' and d.id = coalesce(v_data->>'staffCode', v_old.data->>'staffCode')) = 'SUP' then
     if v_role <> 'Admin' then
       raise exception 'Tunjuk sebab untuk penyelia / HOD diuruskan oleh HR / Show cause for supervisors and HODs is handled by HR';

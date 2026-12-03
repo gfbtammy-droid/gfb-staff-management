@@ -137,7 +137,7 @@ details.hiddenrole{display:none}
 <div data-l="en">
 <table><tr><th>Role</th><th>Sees</th><th>Can do</th></tr>
 <tr><td><b>HR (Admin)</b></td><td>Everything</td><td>Approve or return appraisals and scorecards, record show cause decisions, keep the staff list, Vaccine &amp; Training register and training records, add users, change settings.</td></tr>
-<tr><td><b>HOD</b></td><td>Only the department(s) ticked for him / her</td><td>Fill in and submit appraisals and monthly scorecards, raise and follow up show cause cases for his / her staff. Views (cannot edit) staff, Vaccine &amp; Training and training records of own staff.</td></tr>
+<tr><td><b>HOD</b></td><td>Only the department(s) ticked for him / her</td><td>Fill in and submit appraisals and monthly scorecards. Views (cannot edit) show cause cases, staff, Vaccine &amp; Training and training records of own staff.</td></tr>
 <tr><td><b>Viewer</b></td><td>Only the ticked department(s)</td><td>Read only (for example a director).</td></tr>
 <tr><td><b>Pending</b></td><td>Nothing</td><td>Waiting for HR to give a role.</td></tr></table>
 <div class="tip"><b>What a HOD does not see:</b> his / her own appraisal, any show cause about himself / herself, other HODs and supervisors, and other departments. Supervisors and HODs are appraised under <b>SUP (Supervisors)</b>, which only HR has.</div>
@@ -145,7 +145,7 @@ details.hiddenrole{display:none}
 <div data-l="bm">
 <table><tr><th>Peranan</th><th>Nampak</th><th>Boleh buat</th></tr>
 <tr><td><b>HR (Admin)</b></td><td>Semua</td><td>Luluskan atau pulangkan penilaian dan kad skor, rekod keputusan tunjuk sebab, jaga senarai staf, daftar Vaksin &amp; Latihan dan rekod latihan, tambah pengguna, ubah tetapan.</td></tr>
-<tr><td><b>HOD</b></td><td>Hanya jabatan yang ditanda untuknya</td><td>Isi dan hantar penilaian tahunan dan kad skor bulanan, buka dan urus kes tunjuk sebab untuk staf sendiri. Boleh lihat (tidak boleh ubah) rekod staf, Vaksin &amp; Latihan dan latihan staf sendiri.</td></tr>
+<tr><td><b>HOD</b></td><td>Hanya jabatan yang ditanda untuknya</td><td>Isi dan hantar penilaian tahunan dan kad skor bulanan. Boleh lihat (tidak boleh ubah) kes tunjuk sebab, rekod staf, Vaksin &amp; Latihan dan latihan staf sendiri.</td></tr>
 <tr><td><b>Viewer</b></td><td>Hanya jabatan yang ditanda</td><td>Baca sahaja (contoh pengarah).</td></tr>
 <tr><td><b>Pending</b></td><td>Tiada</td><td>Menunggu HR beri peranan.</td></tr></table>
 <div class="tip"><b>Apa yang HOD tidak nampak:</b> penilaian dirinya sendiri, kes tunjuk sebab tentang dirinya, HOD dan penyelia lain, dan jabatan lain. Penyelia dan HOD dinilai di bawah <b>SUP (Penyelia)</b>, yang hanya ada pada HR.</div>
@@ -281,44 +281,42 @@ details.hiddenrole{display:none}
 </details>
 
 <!-- ============================================================ 6 -->
-<details id="showcause" data-roles="HOD Admin">
-<summary><span data-l="en">6. Show cause (disciplinary)</span><span data-l="bm">6. Tunjuk sebab (tatatertib)</span><span class="tag">HOD · HR</span></summary>
+<details id="showcause" data-roles="Admin HOD">
+<summary><span data-l="en">6. Show cause (disciplinary)</span><span data-l="bm">6. Tunjuk sebab (tatatertib)</span><span class="tag">HR</span></summary>
 <div class="body">
 <div data-l="en">
-  <p>Follows the Employee Disciplinary Management Form (Rev2607). Each case gets a number <b>GFB/HR/EMP/YY/NNN</b>. Steps: <b>1. Draft → 2. Issued to employee → 3. Response received → 4. Submitted to HR → 5. Decided → 6. Filed</b>. The "Next" line on each case tells you what to do.</p>
-  <figure><img src="guide/g-capa.jpg" alt="Show cause list"><figcaption>Show cause list. Overdue responses are shown in red.</figcaption></figure>
-  <h3>HOD: raise a case</h3>
+  <p>Follows the Employee Disciplinary Management Form (Rev2607). <b>HR creates and records every case</b>; employees never use the app and everything with the employee happens on paper. HODs can view their own staff's cases but cannot change them. Each case gets a number <b>GFB/HR/EMP/YY/NNN</b>. Steps: <b>1. Draft → 2. Form given (paper) → 3. Written reply received → 4. Decided → 5. Filed</b>. The "Next" line on each case tells you what to do.</p>
+  <figure><img src="guide/g-capa.jpg" alt="Show cause list"><figcaption>Show cause list. Overdue replies are shown in red.</figcaption></figure>
+  <h3>HR: record a case</h3>
   <ol><li><b>Show Cause</b> → <b class="ui">+ New show cause</b>. Choose the form: <b>Attendance Issue</b> (late, absent without leave, no punch, left early) or <b>MisConduct</b> (negligence, not following instructions, SOP or safety). Choose the date and the employee, press <b class="ui">Create</b>.</li>
   <li>Tick the type of issue, write the <b>facts only</b> (what, when, where, who), the consequences, and the questions the employee must answer (<b class="ui">+ line</b> adds a question). Press <b class="ui">Save</b>.</li>
-  <li>Press <b class="ui">⎙ Print form</b> (or <b class="ui">⬇ Word</b> for an editable Word file), hand it to the employee, then press <b class="ui">Issue to employee</b>. Allow at least 24 hours for the written reply.</li>
-  <li>When the form comes back, type the employee's reply <b>word for word</b> (never write it for him / her), press <b class="ui">Response received</b>, then <b class="ui">Submit to HR</b>.</li></ol>
+  <li>Press <b class="ui">⎙ Print form</b> (or <b class="ui">⬇ Word</b> for an editable Word file) and hand the paper form to the employee. Then press <b class="ui">Form given to employee (paper)</b>: this only records the date it was handed over and starts the reply countdown. Nothing is sent to the employee. Allow at least 24 hours for the written reply.</li>
+  <li>When the form comes back, type the employee's reply <b>word for word</b> (never write it for him / her) and press <b class="ui">Written reply received</b>.</li>
+  <li>Fill in <b>Keputusan Syarikat / Company Decision</b>: Warning, No Action Required, Verbal Warning 1–2 or Written Warning 1–3, plus suspension without pay or free-meal suspension if any. The case shows any previous formal warnings. Press <b class="ui">Record decision</b>.</li>
+  <li>Print, get signatures on paper, then press <b class="ui">Mark filed</b>.</li>
+  <li><b>Signed paper form</b>: <b class="ui">⬆ Upload signed form</b> keeps the scan with the case. <b class="ui">✨ Read &amp; fill</b> reads the handwriting and fills the fields as a draft: compare every ticked row with the scan, correct it, press <b class="ui">Apply ticked fields</b>, then <b class="ui">Save</b>.</li></ol>
   <figure><img src="guide/g-capa-new.jpg" alt="New show cause"><figcaption>New show cause: choose the right form.</figcaption></figure>
   <figure><img src="guide/g-case-top.jpg" alt="Case"><figcaption>Case page with progress steps and the Next line.</figcaption></figure>
   <div class="warn">The IC / passport number is <b>not stored</b> in the app (PDPA). Write it by hand on the printed form. Signatures are also signed on paper.</div>
-  <div class="tip">Cases about supervisors and HODs are handled by HR only. A HOD cannot see or raise a case about a supervisor or HOD.</div>
-  <h3>HR: decide and file</h3>
-  <ol><li>Open the case, read the reply, fill in <b>Keputusan Syarikat / Company Decision</b>: Warning, No Action Required, Verbal Warning 1–2 or Written Warning 1–3, plus suspension without pay or free-meal suspension if any. The case shows any previous formal warnings.</li>
-  <li>Press <b class="ui">Record decision</b>, print, get signatures, then press <b class="ui">Mark filed</b>.</li>
-  <li><b>Signed paper form</b> (HR only): <b class="ui">⬆ Upload signed form</b> keeps the scan with the case. <b class="ui">✨ Read &amp; fill</b> reads the handwriting and fills the fields as a draft: compare every ticked row with the scan, correct it, press <b class="ui">Apply ticked fields</b>, then <b class="ui">Save</b>.</li></ol>
+  <div class="tip">Cases about supervisors and HODs are kept under SUP, so no HOD can see them.</div>
   <figure><img src="guide/g-case-scan.jpg" alt="Signed form"><figcaption>Signed paper form card (HR only).</figcaption></figure>
   <figure><img src="guide/g-case-decision.jpg" alt="Decision"><figcaption>Company decision (HR only).</figcaption></figure>
 </div>
 <div data-l="bm">
-  <p>Mengikut Borang Pengurusan Tatatertib Pekerja (Rev2607). Setiap kes diberi nombor <b>GFB/HR/EMP/YY/NNN</b>. Langkah: <b>1. Draft → 2. Issued to employee → 3. Response received → 4. Submitted to HR → 5. Decided → 6. Filed</b>. Baris "Next" pada setiap kes memberitahu langkah seterusnya.</p>
+  <p>Mengikut Borang Pengurusan Tatatertib Pekerja (Rev2607). <b>HR membuka dan merekod setiap kes</b>; pekerja tidak menggunakan aplikasi dan semua urusan dengan pekerja dibuat di atas kertas. HOD boleh melihat kes staf sendiri tetapi tidak boleh mengubahnya. Setiap kes diberi nombor <b>GFB/HR/EMP/YY/NNN</b>. Langkah: <b>1. Draft → 2. Form given (paper) → 3. Written reply received → 4. Decided → 5. Filed</b>. Baris "Next" pada setiap kes memberitahu langkah seterusnya.</p>
   <figure><img src="guide/g-capa.jpg" alt="Senarai tunjuk sebab"><figcaption>Senarai tunjuk sebab. Jawapan yang lewat ditunjukkan dalam warna merah.</figcaption></figure>
-  <h3>HOD: buka kes</h3>
+  <h3>HR: rekod kes</h3>
   <ol><li><b>Tunjuk Sebab</b> → <b class="ui">+ New show cause</b>. Pilih borang: <b>Attendance Issue</b> (lewat, tidak hadir tanpa kebenaran, tidak punch, keluar awal) atau <b>MisConduct</b> (kecuaian, tidak ikut arahan, SOP atau keselamatan). Pilih tarikh dan pekerja, tekan <b class="ui">Create</b>.</li>
   <li>Tanda jenis isu, tulis <b>fakta sahaja</b> (apa, bila, di mana, siapa), akibatnya, dan soalan yang mesti dijawab oleh pekerja (<b class="ui">+ line</b> untuk tambah soalan). Tekan <b class="ui">Simpan</b>.</li>
-  <li>Tekan <b class="ui">⎙ Cetak form</b> (atau <b class="ui">⬇ Word</b> untuk fail Word yang boleh diubah), serahkan kepada pekerja, kemudian tekan <b class="ui">Issue to employee</b>. Beri sekurang-kurangnya 24 jam untuk jawapan bertulis.</li>
-  <li>Bila borang dipulangkan, taip jawapan pekerja <b>perkataan demi perkataan</b> (jangan sekali-kali tulis bagi pihaknya), tekan <b class="ui">Response received</b>, kemudian <b class="ui">Submit to HR</b>.</li></ol>
+  <li>Tekan <b class="ui">⎙ Cetak form</b> (atau <b class="ui">⬇ Word</b> untuk fail Word yang boleh diubah) dan serahkan borang kertas kepada pekerja. Kemudian tekan <b class="ui">Form given to employee (paper)</b>: ini hanya merekod tarikh borang diserahkan dan memulakan kiraan tarikh akhir jawapan. Tiada apa dihantar kepada pekerja. Beri sekurang-kurangnya 24 jam untuk jawapan bertulis.</li>
+  <li>Bila borang dipulangkan, taip jawapan pekerja <b>perkataan demi perkataan</b> (jangan sekali-kali tulis bagi pihaknya) dan tekan <b class="ui">Written reply received</b>.</li>
+  <li>Isi <b>Keputusan Syarikat / Company Decision</b>: Peringatan, Tiada Tindakan Diperlukan, Amaran Lisan 1–2 atau Amaran Bertulis 1–3, serta penggantungan tanpa gaji atau penggantungan makan percuma jika ada. Kes menunjukkan amaran rasmi terdahulu jika ada. Tekan <b class="ui">Record decision</b>.</li>
+  <li>Cetak, dapatkan tandatangan di atas kertas, kemudian tekan <b class="ui">Mark filed</b>.</li>
+  <li><b>Signed paper form</b>: <b class="ui">⬆ Upload signed form</b> menyimpan imbasan bersama kes. <b class="ui">✨ Read &amp; fill</b> membaca tulisan tangan dan mengisi ruangan sebagai draf: bandingkan setiap baris yang ditanda dengan imbasan, betulkan, tekan <b class="ui">Apply ticked fields</b>, kemudian <b class="ui">Simpan</b>.</li></ol>
   <figure><img src="guide/g-capa-new.jpg" alt="Tunjuk sebab baharu"><figcaption>Tunjuk sebab baharu: pilih borang yang betul.</figcaption></figure>
   <figure><img src="guide/g-case-top.jpg" alt="Kes"><figcaption>Halaman kes dengan langkah kemajuan dan baris Next.</figcaption></figure>
   <div class="warn">Nombor IC / pasport <b>tidak disimpan</b> dalam aplikasi (PDPA). Tulis dengan tangan pada borang bercetak. Tandatangan juga dibuat di atas kertas.</div>
-  <div class="tip">Kes melibatkan penyelia dan HOD diuruskan oleh HR sahaja. HOD tidak boleh melihat atau membuka kes tentang penyelia atau HOD.</div>
-  <h3>HR: buat keputusan dan fail</h3>
-  <ol><li>Buka kes, baca jawapan, isi <b>Keputusan Syarikat / Company Decision</b>: Peringatan, Tiada Tindakan Diperlukan, Amaran Lisan 1–2 atau Amaran Bertulis 1–3, serta penggantungan tanpa gaji atau penggantungan makan percuma jika ada. Kes menunjukkan amaran rasmi terdahulu jika ada.</li>
-  <li>Tekan <b class="ui">Record decision</b>, cetak, dapatkan tandatangan, kemudian tekan <b class="ui">Mark filed</b>.</li>
-  <li><b>Signed paper form</b> (HR sahaja): <b class="ui">⬆ Upload signed form</b> menyimpan imbasan bersama kes. <b class="ui">✨ Read &amp; fill</b> membaca tulisan tangan dan mengisi ruangan sebagai draf: bandingkan setiap baris yang ditanda dengan imbasan, betulkan, tekan <b class="ui">Apply ticked fields</b>, kemudian <b class="ui">Simpan</b>.</li></ol>
+  <div class="tip">Kes melibatkan penyelia dan HOD disimpan di bawah SUP, jadi tiada HOD boleh melihatnya.</div>
   <figure><img src="guide/g-case-scan.jpg" alt="Borang bertandatangan"><figcaption>Kad borang bertandatangan (HR sahaja).</figcaption></figure>
   <figure><img src="guide/g-case-decision.jpg" alt="Keputusan"><figcaption>Keputusan syarikat (HR sahaja).</figcaption></figure>
 </div>

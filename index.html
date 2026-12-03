@@ -288,7 +288,9 @@ function apprCalc(a) {  // use the record's own weight/band snapshot, current wo
   return Calc.appraisal(a, {kras, hodWeight: snap.hodWeight ?? cur.hodWeight, selfWeight: snap.selfWeight ?? cur.selfWeight, bands: snap.bands || cur.bands});
 }
 const bandIdx = (cfgBands, band) => band ? cfgBands.slice().sort((x, y) => y.min - x.min).findIndex(b => b.name === band.name) : -1;
-const chip = (v, cls) => `<span class="chip c-${esc(String(cls || v).replace(/ /g, '.'))}">${esc(v)}</span>`;
+const CASE_LABEL = {'Issued to employee': 'Form given (paper)', 'Response received': 'Written reply received', 'Submitted to HR': 'HR review'};
+const csl = s => CASE_LABEL[s] || s;
+const chip = (v, cls) => `<span class="chip c-${esc(String(cls || v).replace(/ /g, '.'))}">${esc(csl(v))}</span>`;
 /* show cause (disciplinary) helpers - records live in collection 'capa' */
 const CASE_STATUS = ['Draft', 'Issued to employee', 'Response received', 'Submitted to HR', 'Decided', 'Filed'];
 const MIS_TYPES = [['Negligence at Work', 'Kecuaian Semasa Kerja'], ['Failure to Follow Instructions', 'Tidak Mematuhi Arahan Yang Diberikan'], ['Unsatisfactory Work Quality', 'Kualiti Kerja Tidak Memuaskan'], ['Safety Procedure Violation', 'Pelanggaran Prosedur Keselamatan'], ['Non-compliance with SOP', 'Tidak Mematuhi Prosedur Kerja (SOP)'], ['Misuse of Company Equipment', 'Penyalahgunaan Peralatan Syarikat'], ['Others', 'Lain-lain']];
@@ -307,8 +309,8 @@ function caseSummary(c) {
   return [types, (body || '').slice(0, 120)].filter(Boolean).join(' – ');
 }
 function caseNext(c) {
-  return {'Draft': 'Complete the case details and issue to employee', 'Issued to employee': caseOverdue(c) ? 'Employee response overdue (due ' + dmy(c.responseDue) + ')' : 'Waiting for employee response (due ' + dmy(c.responseDue) + ')',
-    'Response received': 'Submit to HR – no decision before HR review', 'Submitted to HR': 'HR to review and record the decision', 'Decided': 'Get signatures, then file original with HR', 'Filed': 'Completed'}[c.status || 'Draft'];
+  return {'Draft': 'Complete the case, print it (or download Word) and give the form to the employee', 'Issued to employee': caseOverdue(c) ? 'Written reply overdue (due ' + dmy(c.responseDue) + ')' : 'Waiting for the written reply (due ' + dmy(c.responseDue) + ')',
+    'Response received': 'HR to review the reply and record the decision', 'Submitted to HR': 'HR to review and record the decision', 'Decided': 'Get signatures, then file original with HR', 'Filed': 'Completed'}[c.status || 'Draft'];
 }
 const caseSuspension = c => [c.suspend && c.suspend.on ? `Suspension without pay ${c.suspend.days || '?'} day(s) from ${dmy(c.suspend.from)}` : '', c.meal && c.meal.on ? `Free meal suspended ${c.meal.days || '?'} day(s) from ${dmy(c.meal.from)}` : ''].filter(Boolean).join('; ');
 // view of a case as a warning-register row
@@ -906,10 +908,10 @@ VIEWS.capa = function (arg) {
     .sort((a, b) => (b.issueDate || b.incidentDate || '').localeCompare(a.issueDate || a.incidentDate || '') || (b.no || '').localeCompare(a.no || ''));
   const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Show Cause')}</h2><div class="sub">Employee Disciplinary Management Form (Rev 26/07) · MisConduct and Attendance Issue · HR decides, HOD raises the case</div></div>
-    <div class="row">${role() !== 'Viewer' ? `<button class="btn p" id="cNew">+ New show cause</button>` : ''}<button class="btn" id="cCsv">${t('Export CSV')}</button></div></div>
+    <div class="row">${isAdmin() ? `<button class="btn p" id="cNew">+ New show cause</button>` : ''}<button class="btn" id="cCsv">${t('Export CSV')}</button></div></div>
     <div class="card"><div class="row" style="margin-bottom:12px"><select class="in" style="width:auto" id="cfD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${depts.map(d => `<option value="${esc(d.code)}" ${CF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
     <select class="in" style="width:auto" id="cfF"><option value="">All forms</option><option value="MisConduct" ${CF.form === 'MisConduct' ? 'selected' : ''}>MisConduct</option><option value="Attendance" ${CF.form === 'Attendance' ? 'selected' : ''}>Attendance Issue</option></select>
-    <select class="in" style="width:auto" id="cfS">${[['open', 'Open (not filed)'], ['overdue', 'Response overdue'], ...CASE_STATUS.map(x => [x, x]), ['all', 'All']].map(([v, l]) => `<option value="${v}" ${CF.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${list.length} cases</span></div>
+    <select class="in" style="width:auto" id="cfS">${[['open', 'Open (not filed)'], ['overdue', 'Response overdue'], ...CASE_STATUS.filter(x => x !== 'Submitted to HR').map(x => [x, csl(x)]), ['all', 'All']].map(([v, l]) => `<option value="${v}" ${CF.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${list.length} cases</span></div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Ref no</th><th>Incident</th><th>${t('Department')}</th><th>Staff</th><th>Form</th><th>Type of issue</th><th>Response due</th><th>Decision</th><th>${t('Status')}</th></tr></thead><tbody>
     ${list.map(c => `<tr class="click" data-go="#/case/${esc(c.id)}"><td>${esc(c.no)}</td><td>${dmy(c.incidentDate)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(formLabel(c.formType))}</td><td>${esc((c.types || []).join(', '))}</td><td>${caseOverdue(c) ? `<span style="color:var(--red);font-weight:600">${dmy(c.responseDue)} overdue</span>` : dmy(c.responseDue)}</td><td>${isWarning(c.decision) ? warnChip(c.decision) : esc(c.decision || '')}${caseSuspension(c) ? '<div class="small" style="color:var(--red)">' + esc(caseSuspension(c)) + '</div>' : ''}</td><td>${chip(c.status || 'Draft', c.status === 'Filed' ? 'Closed' : c.status === 'Decided' ? 'Approved' : c.status === 'Draft' ? 'Draft' : 'Open')}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No show cause cases.</td></tr>'}
     </tbody></table></div></div>`;
@@ -950,18 +952,17 @@ VIEWS.case = function (id) {
   const doc = S.docs.capa[id];
   if (!doc) { $('#main').innerHTML = `<div class="err">Case not found.</div><a href="#/capa">${t('Back')}</a>`; return; }
   if (!W || W._key[1] !== id) { W = clone(doc.data); W._key = ['capa', id]; W._base = doc.updated_at; DIRTY = false; }
-  const adm = isAdmin(); const ed = canEditDept(doc.dept) && (W.status !== 'Filed' || adm);
+  const adm = isAdmin(); const ed = adm;   // show cause is created and recorded by HR only; HODs read
   const ro = ed && !['Decided', 'Filed'].includes(W.status) ? '' : 'disabled';      // case details lock once decided
   const hrro = adm && W.status !== 'Filed' ? '' : 'disabled';                         // decision: HR only
   const signro = ed && W.status === 'Decided' ? '' : 'disabled';                      // signatures after decision
   const att = W.formType === 'Attendance'; const TYPES = att ? ATT_TYPES : MIS_TYPES;
   const prev = W.staffCode ? warningsOf(W.staffCode, id) : [];
-  const stepIx = CASE_STATUS.indexOf(W.status || 'Draft');
   const list = (key, label, letters) => `${(W[key] || []).map((v, i) => `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px"><b style="width:26px">${letters ? String.fromCharCode(97 + i) + ')' : '(' + String.fromCharCode(97 + i) + ')'}</b><input class="in" data-b="${key}.${i}" value="${esc(v)}" ${ro} placeholder="${esc(label)}"></div>`).join('')}${ro ? '' : `<button class="btn sm" data-addrow="${key}">+ line</button>`}`;
   $('#main').innerHTML = `<div class="ph"><div><div class="small"><a href="#/capa">← ${t('Show Cause')}</a></div><h2>${esc(W.no || 'New case')} · ${esc(W.staffName)}</h2>
     <div class="sub">Employee Disciplinary Management Form (${esc(formLabel(W.formType))}) · Rev2607 · ${esc(deptName(doc.dept))}</div></div><div class="row">${chip(W.status || 'Draft', W.status === 'Filed' ? 'Closed' : W.status === 'Decided' ? 'Approved' : W.status === 'Draft' ? 'Draft' : 'Open')}</div></div>
   <div id="staleNote" class="err hide">Someone else saved this case while you had it open. <a href="#" id="reload">Reload it</a> before saving.</div>
-  <div class="card"><div class="row" style="gap:6px">${CASE_STATUS.map((st, i) => `<span class="chip" style="${i < stepIx ? 'background:var(--greenbg);color:var(--green)' : i === stepIx ? 'background:#6b4fa0;color:#fff' : 'background:#f1eef6;color:#9a93ad'}">${i + 1}. ${esc(st)}</span>`).join('<span class="muted">›</span>')}</div>
+  <div class="card"><div class="row" style="gap:6px">${CASE_STATUS.filter(st => st !== 'Submitted to HR' || W.status === 'Submitted to HR').map((st, i, arr) => [st, arr.indexOf(W.status || 'Draft'), i]).map(([st, cur, i]) => `<span class="chip" style="${i < cur ? 'background:var(--greenbg);color:var(--green)' : i === cur ? 'background:#6b4fa0;color:#fff' : 'background:#f1eef6;color:#9a93ad'}">${i + 1}. ${esc(csl(st))}</span>`).join('<span class="muted">›</span>')}</div>
     <div class="small" style="margin-top:8px"><b>Next:</b> ${esc(caseNext(W))}</div></div>
   <div class="card"><h3>Butiran Pekerja / Employee Details</h3><div class="grid g4">
     <label class="f"><span>Employee name</span><input class="in" value="${esc(W.staffName)}" disabled></label>
@@ -1009,9 +1010,8 @@ VIEWS.case = function (id) {
   ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
   <div class="sticky-actions row">
     ${ed && W.status !== 'Filed' ? `<button class="btn p" id="kSave">${t('Save')}</button>` : ''}
-    ${ed && W.status === 'Draft' ? `<button class="btn" id="kIssue">Issue to employee</button>` : ''}
-    ${ed && W.status === 'Issued to employee' ? `<button class="btn" id="kResp">Response received</button>` : ''}
-    ${ed && W.status === 'Response received' ? `<button class="btn" id="kHR">Submit to HR</button>` : ''}
+    ${ed && W.status === 'Draft' ? `<button class="btn" id="kIssue" title="Records the date the paper form was handed over">Form given to employee (paper)</button>` : ''}
+    ${ed && W.status === 'Issued to employee' ? `<button class="btn" id="kResp">Written reply received</button>` : ''}
     ${adm && ['Response received', 'Submitted to HR', 'Issued to employee'].includes(W.status) ? `<button class="btn" id="kDecide">Record decision</button>` : ''}
     ${ed && W.status === 'Decided' ? `<button class="btn" id="kFile">Mark filed</button>` : ''}
     ${adm && ['Decided', 'Filed'].includes(W.status) ? `<button class="btn" id="kReopen">${t('Reopen')}</button>` : ''}
@@ -1715,7 +1715,7 @@ function buildReport() {
       .sort((a, b) => (a.incidentDate || '').localeCompare(b.incidentDate || ''));
     const cnt = f => list.filter(f).length;
     const decs = [...DECISION_OPTS.map(x => x[0])];
-    const html = `<h4>Summary</h4><table><tr><th>Total</th><th>MisConduct</th><th>Attendance Issue</th>${CASE_STATUS.map(x => `<th>${x}</th>`).join('')}<th>Response overdue</th></tr><tr><td class="c">${list.length}</td><td class="c">${cnt(c => c.formType !== 'Attendance')}</td><td class="c">${cnt(c => c.formType === 'Attendance')}</td>${CASE_STATUS.map(x => `<td class="c">${cnt(c => (c.status || 'Draft') === x)}</td>`).join('')}<td class="c">${cnt(caseOverdue)}</td></tr></table>
+    const html = `<h4>Summary</h4><table><tr><th>Total</th><th>MisConduct</th><th>Attendance Issue</th>${CASE_STATUS.map(x => `<th>${esc(csl(x))}</th>`).join('')}<th>Response overdue</th></tr><tr><td class="c">${list.length}</td><td class="c">${cnt(c => c.formType !== 'Attendance')}</td><td class="c">${cnt(c => c.formType === 'Attendance')}</td>${CASE_STATUS.map(x => `<td class="c">${cnt(c => (c.status || 'Draft') === x)}</td>`).join('')}<td class="c">${cnt(caseOverdue)}</td></tr></table>
       <h4>Decisions</h4><table><tr>${decs.map(x => `<th class="c">${x}</th>`).join('')}<th class="c">Suspension without pay</th><th class="c">Free meal suspended</th></tr><tr>${decs.map(x => `<td class="c">${cnt(c => c.decision === x)}</td>`).join('')}<td class="c">${cnt(c => (c.suspend || {}).on)}</td><td class="c">${cnt(c => (c.meal || {}).on)}</td></tr></table>
       <h4>Cases</h4><table><tr><th>Ref no</th><th>Incident</th><th>Dept</th><th>Staff</th><th>Form</th><th>Type of issue / details</th><th>Status</th><th>Decision</th><th>Decision date</th></tr>
       ${list.map(c => `<tr><td>${esc(c.no)}</td><td>${dmy(c.incidentDate)}</td><td>${esc(deptName(c.dept))}</td><td>${esc(c.staffName)}</td><td>${esc(formLabel(c.formType))}</td><td>${esc(caseSummary(c))}</td><td>${caseOverdue(c) ? 'Response overdue' : esc(c.status)}</td><td>${esc(c.decision)}${caseSuspension(c) ? '<br>' + esc(caseSuspension(c)) : ''}</td><td>${dmy(c.decisionDate)}</td></tr>`).join('') || '<tr><td colspan="9">No cases in this period.</td></tr>'}</table>`;
