@@ -175,7 +175,7 @@ const N = Calc.num;
 const fmt = (v, d = 2) => v === null || v === undefined || isNaN(v) ? '–' : (+v).toLocaleString('en-MY', {minimumFractionDigits: d, maximumFractionDigits: d});
 const rm = v => v === null || v === undefined || isNaN(v) ? '–' : 'RM ' + fmt(v);
 const pct = v => v === null || v === undefined || isNaN(v) ? '–' : fmt(v * 100, 1) + '%';
-const dmy = s => { if (!s) return ''; const d = new Date(s); if (isNaN(d)) return esc(s); return String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear(); };
+const dmy = s => { if (!s) return ''; const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s)); if (m) return m[3] + '/' + m[2] + '/' + m[1]; const d = new Date(s); if (isNaN(d)) return esc(s); return String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear(); };
 const dmyt = s => { const d = new Date(s); return isNaN(d) ? '' : dmy(s) + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const monthName = m => { if (!m) return ''; const [y, mm] = m.split('-'); return MONTHS[+mm - 1] + ' ' + y; };
@@ -233,25 +233,38 @@ async function sync(full) {
 }
 function startSync() {
   clearInterval(SYNC_T);
+  let ticks = 0;
   SYNC_T = setInterval(async () => {
     if (document.hidden) return;
     try {
-      const changed = await sync(false);
+      const full = ++ticks % 25 === 0;   // every ~5 min reload everything, so records you lost access to drop out
+      const changed = await sync(full);
       if (!changed) return;
       if (W && W._key) {
-        const [c, id] = W._key; const d = S.docs[c][id];
+        const [c, id] = W._key; const d = (S.docs[c] || {})[id];
         if (d && d.updated_at !== W._base) $('#staleNote') && $('#staleNote').classList.remove('hide');
         return;
       }
-      render();
-    } catch (e) { console.warn(e); }
+      if (!$('#modal').classList.contains('hide')) return;   // do not redraw behind an open dialog
+      const ae = document.activeElement; if (ae && $('#main').contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return;   // not while typing
+      const y = window.scrollY; render(true); window.scrollTo(0, y);
+    } catch (e) {
+      console.warn(e);
+      if (/jwt|not authenticated|invalid claim|refresh token/i.test((e && (e.message || e.code)) || '')) { clearInterval(SYNC_T); toast('Your session has ended. Please sign in again.', true); setTimeout(() => signOut(), 1500); }
+    }
   }, 12000);
 }
+const SAVING = new Set();  // stops double-clicks sending the same save twice
 async function save(coll, id, dept, data, base) {
-  const clean = clone(data); delete clean._key; delete clean._base;
-  const r = await rpc('save_doc', {p_coll: coll, p_id: id, p_dept: dept || null, p_data: clean, p_base: base || null});
-  S.docs[coll][id] = r; S.maxSeq = Math.max(S.maxSeq, r.seq);
-  return r;
+  const key = coll + '/' + id;
+  if (SAVING.has(key)) throw new Error('Still saving, please wait a moment');
+  SAVING.add(key);
+  try {
+    const clean = clone(data); delete clean._key; delete clean._base;
+    const r = await rpc('save_doc', {p_coll: coll, p_id: id, p_dept: dept || null, p_data: clean, p_base: base || null});
+    (S.docs[coll] || (S.docs[coll] = {}))[id] = r; S.maxSeq = Math.max(S.maxSeq, r.seq);
+    return r;
+  } finally { SAVING.delete(key); }
 }
 async function del(coll, id) { await rpc('delete_doc', {p_coll: coll, p_id: id}); delete S.docs[coll][id]; }
 
@@ -284,7 +297,7 @@ const DECISION_OPTS = [['Warning', 'Peringatan', 'informal, not placed on person
 const WARN_LEVELS = ['Verbal Warning 1', 'Verbal Warning 2', 'Written Warning 1', 'Written Warning 2', 'Written Warning 3'];
 const isWarning = d => WARN_LEVELS.includes(d);
 const warnChip = d => `<span class="chip" style="${d.startsWith('Written') ? 'background:var(--redbg);color:var(--red)' : 'background:var(--amberbg);color:var(--amber)'}">${esc(d)}</span>`;
-const addDays = (iso, n) => { const d = new Date(iso || todayISO()); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const addDays = (iso, n) => { const [y, m, d] = (iso || todayISO()).slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
 const caseOverdue = c => c.status === 'Issued to employee' && c.responseDue && c.responseDue < todayISO();
 const capaOverdue = caseOverdue;
 const formLabel = f => f === 'Attendance' ? 'Attendance Issue' : 'MisConduct';
@@ -331,14 +344,14 @@ function nav() {
   $('#btnLang').onclick = () => { LANG = LANG === 'bm' ? 'en' : 'bm'; localStorage.setItem('gfbkpi_lang', LANG); applyStaticLang(); render(); };
   $('#btnOut').onclick = signOut;
 }
-function render() {
+function render(keep) {
   if (!S.ready) return;
   nav(); $('#side').classList.remove('open');
   const {v, arg} = parseHash();
   if (role() === 'Pending') { $('#main').innerHTML = `<div class="card"><h3>Waiting for access</h3><p>Your account (${esc(S.me ? S.me.email : '')}) is signed in but HR has not given it a role yet. Ask Tammy (HR) to open <b>Users</b> and set your role and department.</p></div>`; return; }
   const fn = VIEWS[v] || VIEWS.dashboard;
   try { fn(arg); } catch (e) { console.error(e); $('#main').innerHTML = `<div class="err">Screen error: ${esc(e.message)}</div>`; }
-  window.scrollTo(0, 0);
+  if (!keep) window.scrollTo(0, 0);
 }
 function modal(html, onReady) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hide'); onReady && onReady($('#modalBox')); }
 function closeModal() { $('#modal').classList.add('hide'); $('#modalBox').innerHTML = ''; $('#modalBox').style.maxWidth = ''; }
@@ -1397,7 +1410,8 @@ function hForm(id) {
       const me = (S.me && (S.me.display_name || S.me.email)) || '';
       o.history = (h.history || []).slice();
       [['typhoidExp', 'Typhoid expiry'], ['foodHandlerDate', 'Food handler training'], ['halalDate', 'Halal awareness training']].forEach(([k, l]) => { if ((h[k] || '') !== (o[k] || '')) o.history.push({at: new Date().toISOString(), by: me, item: l, from: h[k] || '', to: o[k] || ''}); });
-      try { await save('health', nid, dept, o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); render(); } catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); }
+      q('#hSave').disabled = true;
+      try { await save('health', nid, dept, o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); render(); } catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); q('#hSave').disabled = false; }
     };
     const d = q('#hDel'); if (d) d.onclick = async () => { if (!confirm('Delete ' + h.name + ' from the register? (Tip: untick Active instead to keep the history.)')) return; try { await del('health', id); closeModal(); render(); } catch (e) { toast(errMsg(e), true); } };
   });
@@ -1511,7 +1525,8 @@ function trForm(id) {
       q('[name=others]').value.split('\n').map(v => v.replace(/\s+/g, ' ').trim().toUpperCase()).filter(Boolean).forEach(n => o.attendees.push({code: '', name: n, dept: '', result: (sel.get(n) || {}).result || 'Attended'}));
       if (!o.attendees.length) return fail('Tick at least one staff.');
       const nid = id || 'TR' + o.dateFrom.replace(/-/g, '') + '-' + Date.now().toString(36).slice(-4).toUpperCase();
-      try { await save('training', nid, 'ALL', o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); go('#/trainingrec/' + nid); render(); } catch (e) { fail(errMsg(e)); }
+      q('#trS').disabled = true;
+      try { await save('training', nid, 'ALL', o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); go('#/trainingrec/' + nid); render(); } catch (e) { fail(errMsg(e)); q('#trS').disabled = false; }
     };
     const d = q('#trDel'); if (d) d.onclick = async () => { if (!confirm('Delete this training record? Staff portfolios will no longer show it.')) return; try { const paths = (x.files || []).map(f => f.path); await del('training', id); if (paths.length) await sb.storage.from('scans').remove(paths).catch(() => {}); closeModal(); go('#/training'); } catch (e) { toast(errMsg(e), true); } };
   });
@@ -1720,7 +1735,13 @@ function staffForm(code) {
       o.code = o.code.toUpperCase(); o.name = o.name.replace(/\s+/g, ' ').toUpperCase(); if (o.grade === 'Managerial') o.scorecard = false; const err = box.querySelector('#stErr');
       if (!/^[A-Z0-9-]{3,12}$/.test(o.code) || !o.name) { err.textContent = 'Employee ID (letters/numbers) and full name are required.'; err.classList.remove('hide'); return; }
       if (!doc && S.docs.staff[o.code]) { err.textContent = 'This Employee ID already exists.'; err.classList.remove('hide'); return; }
-      try { await save('staff', o.code, o.dept, o, doc ? doc.updated_at : null); closeModal(); toast('Saved'); render(); } catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); }
+      const btn = box.querySelector('#stS'); btn.disabled = true;
+      try {
+        await save('staff', o.code, o.dept, o, doc ? doc.updated_at : null);
+        const hd = S.docs.health && S.docs.health[o.code];   // keep the vaccine register in step with the staff list
+        if (hd && (hd.data.name !== o.name || hd.dept !== o.dept)) await save('health', o.code, o.dept, {...hd.data, name: o.name}, hd.updated_at).catch(e => toast('Vaccine register not updated: ' + errMsg(e), true));
+        closeModal(); toast('Saved'); render();
+      } catch (e) { err.textContent = errMsg(e); err.classList.remove('hide'); btn.disabled = false; }
     };
     const d = box.querySelector('#stDel'); if (d) d.onclick = async () => { if (!confirm('Delete ' + s.name + '? (Tip: untick Active instead to keep history.)')) return; try { await del('staff', code); closeModal(); render(); } catch (e) { toast(errMsg(e), true); } };
   });

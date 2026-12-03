@@ -106,7 +106,7 @@ alter table public.access_log enable row level security;
 
 drop policy if exists app_users_read on public.app_users;
 create policy app_users_read on public.app_users for select to authenticated
-  using (uid = auth.uid() or public.app_role() = 'Admin');
+  using (uid = (select auth.uid()) or (select public.app_role()) = 'Admin');
 
 drop policy if exists docs_read on public.docs;
 create policy docs_read on public.docs for select to authenticated
@@ -296,6 +296,10 @@ create or replace function public.set_user(p_uid uuid, p_role text, p_depts text
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if app_role() <> 'Admin' then raise exception 'Hanya Admin / Admin only'; end if;
+  if p_role not in ('Admin','HOD','Viewer','Pending') then raise exception 'Peranan tidak sah / Unknown role %', p_role; end if;
+  if exists (select 1 from unnest(coalesce(p_depts,'{}')) x where not exists (select 1 from docs d where d.coll = 'dept' and d.id = x)) then
+    raise exception 'Jabatan tidak sah / Unknown department in %', p_depts;
+  end if;
   if p_uid = auth.uid() and (p_role <> 'Admin' or not p_active) then
     raise exception 'Anda tidak boleh membuang akses Admin anda sendiri / You cannot remove your own Admin access';
   end if;
