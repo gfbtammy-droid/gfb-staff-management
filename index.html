@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GFB Staff Performance</title>
+<title>GFB Staff Management</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root{
@@ -133,7 +133,7 @@ table.t th.sortable{cursor:pointer;user-select:none}table.t th.sortable:hover{co
 <div id="login" class="hide">
   <div class="login-card">
     <div class="logo"><svg width="34" height="34" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6b4fa0"/><path d="M14 44l10-12 9 7 16-19" fill="none" stroke="#ffd8a8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>GFB Food</div>
-    <h1 data-t="appName">Staff Performance</h1>
+    <h1 data-t="appName">Staff Management</h1>
     <p data-t="loginHint">Sign in with your GFB account.</p>
     <div id="loginErr" class="err hide"></div>
     <form id="loginForm">
@@ -149,12 +149,12 @@ table.t th.sortable{cursor:pointer;user-select:none}table.t th.sortable:hover{co
 
 <div id="app" class="hide">
   <aside id="side">
-    <div class="logo"><svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#ffffff" fill-opacity=".18"/><path d="M14 44l10-12 9 7 16-19" fill="none" stroke="#ffd8a8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="appName">Staff Performance</span></div>
+    <div class="logo"><svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#ffffff" fill-opacity=".18"/><path d="M14 44l10-12 9 7 16-19" fill="none" stroke="#ffd8a8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="appName">Staff Management</span></div>
     <nav id="nav"></nav>
     <div class="me" id="meBox"></div>
   </aside>
   <div>
-    <div id="topbar"><button id="menuBtn" aria-label="Menu">&#9776;</button><b data-t="appName">Staff Performance</b></div>
+    <div id="topbar"><button id="menuBtn" aria-label="Menu">&#9776;</button><b data-t="appName">Staff Management</b></div>
     <main id="main"><div class="loading">Loading…</div></main>
   </div>
 </div>
@@ -189,7 +189,7 @@ function downloadCSV(name, rows) {
 
 /* =================================================================== language */
 const BM = {
-  appName:'Prestasi Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
+  appName:'Pengurusan Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
   Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', 'Show Cause':'Tunjuk Sebab', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', Reports:'Laporan',
   'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
   'Export CSV':'Eksport CSV', Search:'Cari', All:'Semua', Department:'Jabatan', Year:'Tahun', Month:'Bulan', Status:'Status', Name:'Nama', Position:'Jawatan',
@@ -1506,7 +1506,7 @@ VIEWS.users = async function () {
 };
 
 const APP_URL = location.origin + location.pathname;
-const signInMsg = (email, pw) => `GFB Staff Performance\nLink: ${APP_URL}\nUsername: ${email.endsWith('@gfbfood.com') ? email.split('@')[0] : email}\nPassword: ${pw}\nOpen the link in Chrome or Edge (PC or phone). No email will be sent. Please keep this password private.`;
+const signInMsg = (email, pw) => `GFB Staff Management\nLink: ${APP_URL}\nUsername: ${email.endsWith('@gfbfood.com') ? email.split('@')[0] : email}\nPassword: ${pw}\nOpen the link in Chrome or Edge (PC or phone). No email will be sent. Please keep this password private.`;
 const copyBtn = (id, text) => `<button class="btn sm" id="${id}" data-copy="${esc(text)}">📋 Copy sign-in message (for WhatsApp)</button>`;
 function bindCopy(root) { root.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied ✔'; } catch (e) { prompt('Copy this message:', b.dataset.copy); } }); }
 async function adminUsers(body) {

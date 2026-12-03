@@ -1,4 +1,4 @@
-# GFB Staff Performance
+# GFB Staff Management
 
 Web app for GFB Food Sdn Bhd staff performance records, replacing the Excel files:
 
