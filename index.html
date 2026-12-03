@@ -1015,7 +1015,7 @@ VIEWS.case = function (id) {
     ${adm && ['Response received', 'Submitted to HR', 'Issued to employee'].includes(W.status) ? `<button class="btn" id="kDecide">Record decision</button>` : ''}
     ${ed && W.status === 'Decided' ? `<button class="btn" id="kFile">Mark filed</button>` : ''}
     ${adm && ['Decided', 'Filed'].includes(W.status) ? `<button class="btn" id="kReopen">${t('Reopen')}</button>` : ''}
-    <button class="btn" id="kPrint">⎙ ${t('Print')} form</button><span class="sp"></span>${adm ? `<button class="btn d" id="kDel">${t('Delete')}</button>` : ''}</div>`;
+    <button class="btn" id="kPrint">⎙ ${t('Print')} form</button><button class="btn" id="kWord" title="Download as a Word file">⬇ Word</button><span class="sp"></span>${adm ? `<button class="btn d" id="kDel">${t('Delete')}</button>` : ''}</div>`;
   bindInputs($('#main'));
   $('#main').querySelectorAll('.ctype').forEach(cb => cb.onchange = () => { W.types = [...$('#main').querySelectorAll('.ctype:checked')].map(x => x.value); DIRTY = true; });
   $('#main').querySelectorAll('input[name=dec]').forEach(r => r.onchange = () => { W.decision = r.value; DIRTY = true; });
@@ -1045,6 +1045,7 @@ VIEWS.case = function (id) {
   b('kFile') && (b('kFile').onclick = () => act('Filed'));
   b('kReopen') && (b('kReopen').onclick = () => act('Submitted to HR'));
   b('kPrint').onclick = () => printCase(W, doc);
+  b('kWord').onclick = async () => { const bt = b('kWord'); bt.disabled = true; try { await wordCase(W); } catch (e) { toast(errMsg(e), true); } bt.disabled = false; };
   b('kDel') && (b('kDel').onclick = async () => { if (!confirm('Delete this case permanently?')) return; try { const paths = (doc.data.scans || []).map(s => s.path); await del('capa', id); if (paths.length) await sb.storage.from('scans').remove(paths).catch(() => {}); DIRTY = false; W = null; go('#/capa'); } catch (e) { toast(errMsg(e), true); } });
   if (adm) bindScans(id, doc);
 };
@@ -1220,6 +1221,81 @@ function printCase(c, doc) {
     <tr><td colspan="2" style="font-size:10.5px">Saya mengesahkan bahawa tindakan tatatertib ini telah disemak, disiasat, dan tindakan yang diambil adalah selaras dengan dasar serta garis panduan syarikat.<br>I confirm that this disciplinary action has been reviewed, investigated, and the action taken is in accordance with the company's policies and guidelines.</td></tr>
     <tr><td style="width:50%">HR Personnel:<br><br>Tarikh / Date:</td><td>Signature:<br><br></td></tr></table>
   <div style="font-size:9.5px;color:#666">Original to HR (personal file) · one copy to employee · contains personal data (PDPA) – do not email or share without HR approval.</div>`, (c.no || 'Show cause') + ' ' + c.staffName);
+}
+
+/* ---- show cause as a Word (.docx) file, same layout as the printed form (docx library loaded only when needed) */
+function loadDocx() {
+  if (window.docx) return Promise.resolve(window.docx);
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/docx.js'; s.onload = () => res(window.docx); s.onerror = () => rej(new Error('Could not load the Word export tool. Check your connection and try again.')); document.head.appendChild(s); });
+}
+async function wordCase(c) {
+  const D = await loadDocx();
+  const att = c.formType === 'Attendance'; const TYPES = att ? ATT_TYPES : MIS_TYPES;
+  const ack = c.ack || {}, sp = c.suspend || {}, ml = c.meal || {};
+  const bx = on => on ? '☒' : '☐';
+  const FONT = 'Arial', W = 10206;   // A4 with 15 mm margins, in twips
+  const border = {style: D.BorderStyle.SINGLE, size: 4, color: '999999'};
+  const borders = {top: border, bottom: border, left: border, right: border};
+  const run = (text, o = {}) => new D.TextRun({text: String(text ?? ''), font: FONT, size: o.size || 19, bold: !!o.bold, italics: !!o.italic, underline: o.u ? {} : undefined});
+  // text may hold line breaks: one paragraph per line
+  const paras = (text, o = {}) => String(text ?? '').split('\n').map(l => new D.Paragraph({spacing: {after: 40}, children: [run(l, o)]}));
+  const p = (runs, after = 40) => new D.Paragraph({spacing: {after}, children: runs});
+  const cell = (children, o = {}) => new D.TableCell({borders, columnSpan: o.span, width: o.w ? {size: o.w, type: D.WidthType.DXA} : undefined,
+    shading: o.sec ? {fill: 'ECE4F8', type: D.ShadingType.CLEAR, color: 'auto'} : undefined, margins: {top: 60, bottom: 60, left: 100, right: 100},
+    children: Array.isArray(children) ? children : [children]});
+  const table = (rows, cols) => new D.Table({width: {size: W, type: D.WidthType.DXA}, columnWidths: cols, rows: rows.map(r => new D.TableRow({cantSplit: true, children: r}))});
+  const sec = (title, span = 2) => [cell(p([run(title, {bold: true})]), {sec: true, span})];
+  const gap = () => new D.Paragraph({spacing: {after: 100}, children: []});
+  const half = [Math.round(W * 0.35), W - Math.round(W * 0.35)], two = [W / 2, W / 2];
+  const kv = (k, v) => [cell(p([run(k)]), {w: half[0]}), cell(p([run(v || '')]), {w: half[1]})];
+  const title = att ? ['BORANG PENGURUSAN TATATERTIB (ISU KEHADIRAN)', 'EMPLOYEE DISCIPLINARY MANAGEMENT FORM (ATTENDANCE ISSUE)'] : ['BORANG PENGURUSAN TATATERTIB', 'EMPLOYEE DISCIPLINARY MANAGEMENT FORM'];
+  const body = [];
+  body.push(table([[cell([p([run('GFB FOOD SDN. BHD.', {bold: true})]), ...title.map(x => p([run(x, {bold: true})]))], {w: Math.round(W * 0.58)}),
+    cell([p([run('Rev2607', {bold: true})]), p([run('Ref: '), run(c.no || 'GFB/HR/EMP/__/____', {bold: true})]), p([run('Date: ' + (dmy(c.issueDate) || ''))])], {w: W - Math.round(W * 0.58)})]], [Math.round(W * 0.58), W - Math.round(W * 0.58)]), gap());
+  body.push(table([sec('BUTIRAN PEKERJA / EMPLOYEE DETAILS'), kv('Nama Pekerja / Employee Name', c.staffName), kv('No. K/P / IC No. / Passport No.', ''),
+    kv('ID Pekerja / Staff ID', c.staffCode), kv('Jawatan / Position', c.position), kv('Stesen Kerja / Work Station', c.workStation)], half), gap());
+  const typeLines = TYPES.map(([en, bm]) => p([run(`${bx((c.types || []).includes(en))} ${bm} / ${en}${en === 'Others' && c.typeOther ? ': ' + c.typeOther : ''}`)]));
+  const mid = Math.ceil(typeLines.length / 2);
+  body.push(table([sec(`BUTIRAN KES${att ? ' / ISU KETIDAKHADIRAN' : ''} / CASE DETAILS${att ? ' / ATTENDANCE ISSUE' : ''}`), [cell(p([run('Tarikh Kejadian / Date of Incident')]), {w: two[0]}), cell(p([run(dmy(c.incidentDate))]), {w: two[1]})],
+    [cell(p([run(att ? 'JENIS ISU KETIDAKHADIRAN / TYPE OF ATTENDANCE ISSUE' : 'JENIS ISU / TYPE OF ISSUE', {bold: true})]), {span: 2})],
+    [cell(typeLines.slice(0, mid), {w: two[0]}), cell(typeLines.slice(mid), {w: two[1]})]], two), gap());
+  const letter = i => String.fromCharCode(97 + i);
+  if (att) {
+    body.push(table([sec('CATATAN TAMBAHAN / BUKTI SOKONGAN / ADDITIONAL NOTES / SUPPORTING EVIDENCE', 1),
+      [cell([p([run('1. Butiran Ketidakhadiran / Attendance Details', {bold: true})]), ...(c.attDetails || []).map((v, i) => p([run(`${letter(i)}) ${v || ''}`)]))])],
+      [cell([p([run('2. Dasar / Prosedur Berkaitan / Relevant Policy / Procedure', {bold: true})]), ...paras(c.policy)])],
+      [cell([p([run('3. Bukti / Dokumen Sokongan / Supporting Documents', {bold: true})]), ...paras(c.documents || 'None')])]], [W]), gap());
+  } else {
+    body.push(table([sec('HURAIAN KEJADIAN / INCIDENT DESCRIPTION', 1),
+      [cell([p([run('1. Fakta Kejadian / Facts of Incident', {bold: true})]), ...paras(c.facts)])],
+      [cell([p([run('2. Akibat / Consequences', {bold: true})]), ...paras(c.consequences)])],
+      [cell([p([run('3. Penjelasan Diperlukan / Explanation Required', {bold: true})]), p([run('3.1 Sila berikan penjelasan bertulis berhubung dengan perkara berikut: / Please provide a written explanation on the following:')]),
+        ...(c.questions || []).filter(q => q).map((v, i) => p([run(`(${letter(i)}) ${v}`)]))])]], [W]), gap());
+  }
+  const resp = c.refused ? [p([run('Employee refused to complete. Witness: ' + (c.witness || ''))])] : (c.response ? paras(c.response) : [p([]), p([]), p([]), p([]), p([]), p([])]);
+  body.push(table([sec('MAKLUM BALAS / PENJELASAN PEKERJA / EMPLOYEE RESPONSE / EXPLANATION' + (c.responseDue ? ` (please respond by ${dmy(c.responseDue)})` : ''), 1), [cell(resp)]], [W]), gap());
+  const dec = String(c.decision || ''); const ln = v => v ? ` ${v} ` : '______';
+  body.push(table([sec('KEPUTUSAN SYARIKAT / COMPANY DECISION'),
+    [cell([p([run(`${bx(dec === 'Warning')} Peringatan / Warning`)]), p([run(`${bx(dec === 'No Action Required')} Tiada Tindakan Diperlukan / No Action Required`)])], {w: two[0]}),
+     cell([p([run(`${bx(dec.startsWith('Verbal'))} Amaran Lisan / Verbal Warning${dec.startsWith('Verbal') ? ' (' + dec.slice(-1) + ')' : ''}`)]), p([run(`${bx(dec.startsWith('Written'))} Amaran Bertulis / Written Warning${dec.startsWith('Written') ? ' (' + dec.slice(-1) + ')' : ''}`)])], {w: two[1]})],
+    [cell([p([run(`${bx(sp.on)} Penggantungan kerja tanpa gaji selama / Suspension without pay for ${ln(sp.days)} hari/day(s), berkuatkuasa/effective ${sp.from ? dmy(sp.from) : '__________'}`)]),
+      p([run(`${bx(ml.on)} Kemudahan Makanan Percuma Digantungkan Selama / Free Meal Suspended for ${ln(ml.days)} hari/day(s), berkuatkuasa/effective ${ml.from ? dmy(ml.from) : '__________'}`)])], {span: 2})],
+    ...(att || c.managerNotes ? [[cell([p([run(att ? "CATATAN PENGURUS / PENOLONG PENGURUS / MANAGER'S / ASSISTANT MANAGER'S NOTES" : 'Notes', {bold: true})]), ...paras(c.managerNotes || '')], {span: 2})]] : []),
+    [cell(p([run('Tarikh Keputusan / Decision Date: ' + (dmy(c.decisionDate) || ''))]), {w: two[0]}), cell([p([run('Diluluskan oleh / Approved by: ' + (c.approvedBy || ''))]), p([]), p([run('Signature:')])], {w: two[1]})]], two), gap());
+  body.push(table([sec('PENGESAHAN PEKERJA / EMPLOYEE ACKNOWLEDGEMENT'),
+    [cell([p([run('Saya dengan ini mengesahkan bahawa saya telah membaca dan memahami keputusan serta tindakan tatatertib yang diambil terhadap saya.', {size: 17})]), p([run('I hereby confirm that I have read and understood the decision and disciplinary action taken against me.', {size: 17, italic: true})])], {span: 2})],
+    [cell([p([run('Nama Pekerja / Employee Name: ' + (c.staffName || ''))]), p([]), p([run('Tarikh / Date:')])], {w: two[0]}), cell([p([run('Signature:' + (ack.refused ? ' Employee refused to sign · Witness: ' + (ack.witness || '') : ''))]), p([])], {w: two[1]})]], two), gap());
+  body.push(table([sec('REKOD HR / HR RECORD'),
+    [cell([p([run('Saya mengesahkan bahawa tindakan tatatertib ini telah disemak, disiasat, dan tindakan yang diambil adalah selaras dengan dasar serta garis panduan syarikat.', {size: 17})]), p([run("I confirm that this disciplinary action has been reviewed, investigated, and the action taken is in accordance with the company's policies and guidelines.", {size: 17, italic: true})])], {span: 2})],
+    [cell([p([run('HR Personnel:')]), p([]), p([run('Tarikh / Date:')])], {w: two[0]}), cell([p([run('Signature:')]), p([])], {w: two[1]})]], two));
+  body.push(p([run('Original to HR (personal file) · one copy to employee · contains personal data (PDPA) – do not email or share without HR approval.', {size: 15, italic: true})], 0));
+  const file = new D.Document({creator: 'GFB Staff Management', title: (c.no || 'Show cause') + ' ' + (c.staffName || ''),
+    styles: {default: {document: {run: {font: FONT, size: 19}}}},
+    sections: [{properties: {page: {size: {width: 11906, height: 16838}, margin: {top: 850, bottom: 850, left: 850, right: 850}}}, children: body}]});
+  const blob = await D.Packer.toBlob(file);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `${(c.no || 'Show cause').replace(/\//g, '-')} ${c.staffName || ''}.docx`.trim();
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 
 /* =================================================================== warnings (from CAPA) */
