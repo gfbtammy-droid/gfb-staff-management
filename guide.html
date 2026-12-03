@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff Management – User Guide / Panduan Pengguna</title>
+<link rel="icon" href="icon.svg">
+<style>
+:root{--brand:#6b4fa0;--brand2:#8a6cc6;--ink:#2b2540;--muted:#6f6886;--line:#e7e2f1;--bg:#f7f5fb;--soft:#f1ecfa;--green:#2e8b62;--amber:#b07400;--red:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 Inter,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(135deg,#5a3f8c,#7d5fbf);color:#fff;padding:12px 18px;box-shadow:0 2px 10px rgba(60,30,110,.18)}
+header .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1100px;margin:0 auto}
+header h1{font-size:18px;margin:0;font-weight:700}
+header .sp{flex:1}
+.btn{border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.on{background:#fff;color:var(--brand);font-weight:600}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;max-width:1100px;margin:8px auto 0;font-size:13px}
+main{max-width:1100px;margin:0 auto;padding:18px}
+.intro{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:14px}
+details{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+summary{cursor:pointer;padding:13px 18px;font-weight:700;font-size:16px;list-style:none;display:flex;align-items:center;gap:10px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:'▸';color:var(--brand);transition:transform .15s}
+details[open] summary::before{transform:rotate(90deg)}
+summary .tag{font-size:11px;font-weight:600;border-radius:999px;padding:1px 8px;background:var(--soft);color:var(--brand)}
+.body{padding:0 20px 16px}
+h3{font-size:15px;margin:16px 0 6px;color:#4a3478}
+ol,ul{padding-left:22px;margin:6px 0}
+li{margin:3px 0}
+b.ui{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:0 6px;font-weight:600;white-space:nowrap}
+figure{margin:10px 0 14px}
+figure img{max-width:100%;border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 8px rgba(60,30,110,.08)}
+figure.phone img{max-width:260px}
+figcaption{font-size:12px;color:var(--muted);margin-top:4px}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--soft)}
+.tip{background:#eef8f3;border-left:4px solid var(--green);padding:8px 12px;border-radius:8px;margin:8px 0}
+.warn{background:#fff6e6;border-left:4px solid var(--amber);padding:8px 12px;border-radius:8px;margin:8px 0}
+.chip{display:inline-block;border-radius:999px;padding:0 8px;font-size:12px;font-weight:600}
+.g{background:#e3f4ec;color:var(--green)}.a{background:#fdf0d8;color:var(--amber)}.r{background:#fbe3e1;color:var(--red)}.p{background:#e6ecfa;color:#3756a8}.d{background:#efedf3;color:#5e5872}
+[data-l]{display:none}
+body.en [data-l="en"],body.bm [data-l="bm"]{display:revert}
+span[data-l]{display:none}body.en span[data-l="en"],body.bm span[data-l="bm"]{display:inline}
+details.hiddenrole{display:none}
+.printonly{display:none}
+.foot{color:var(--muted);font-size:12px;text-align:center;margin:20px 0}
+@media print{
+  header,.noprint{display:none!important}
+  .printonly{display:block;border-bottom:3px solid #6b4fa0;margin-bottom:12px;padding-bottom:8px}
+  body{background:#fff;font-size:11pt}
+  main{max-width:none;padding:0}
+  details{border:none;break-inside:auto;page-break-before:always;margin:0}
+  details:first-of-type{page-break-before:auto}
+  details>*:not(summary){display:block}
+  summary{padding:0 0 6px;font-size:16pt;color:#4a3478}
+  summary::before{content:''}
+  .body{padding:0}
+  figure,table,.tip,.warn{break-inside:avoid}
+  figure img{box-shadow:none;max-height:120mm;object-fit:contain}
+  @page{size:A4;margin:14mm}
+}
+</style>
+</head>
+<body class="en">
+<header>
+  <div class="top">
+    <h1><span data-l="en">Staff Management · User Guide</span><span data-l="bm">Pengurusan Staf · Panduan Pengguna</span></h1>
+    <span class="sp"></span>
+    <button class="btn" data-lang="en">English</button><button class="btn" data-lang="bm">Bahasa Malaysia</button>
+    <a class="btn" id="toApp" href="./"><span data-l="en">← Back to app</span><span data-l="bm">← Kembali ke aplikasi</span></a>
+  </div>
+  <div class="bar">
+    <span data-l="en">Show sections for:</span><span data-l="bm">Tunjuk bahagian untuk:</span>
+    <button class="btn" data-role="all"><span data-l="en">Everyone</span><span data-l="bm">Semua</span></button>
+    <button class="btn" data-role="HOD">HOD</button>
+    <button class="btn" data-role="Admin"><span data-l="en">HR (Admin)</span><span data-l="bm">HR (Admin)</span></button>
+    <button class="btn" data-role="Viewer">Viewer</button>
+    <span class="sp"></span>
+    <button class="btn" id="openAll"><span data-l="en">Expand all</span><span data-l="bm">Buka semua</span></button>
+    <button class="btn" id="closeAll"><span data-l="en">Collapse all</span><span data-l="bm">Tutup semua</span></button>
+    <button class="btn" id="printBtn"><span data-l="en">⎙ Print / save as PDF</span><span data-l="bm">⎙ Cetak / simpan PDF</span></button>
+  </div>
+</header>
+
+<main>
+<div class="printonly"><div style="font-weight:800;color:#5a3f8c">GFB FOOD SDN BHD</div><div style="font-size:22pt;font-weight:800"><span data-l="en">Staff Management · User Guide</span><span data-l="bm">Pengurusan Staf · Panduan Pengguna</span></div><div style="font-size:10pt;color:#555">https://gfbtammy-droid.github.io/gfb-staff-management/ · 03/12/2026</div></div>
+<div class="intro">
+  <div data-l="en"><b>Staff Management</b> keeps GFB's annual appraisals, monthly scorecards, show cause cases, warnings, vaccine &amp; food handler records (F21), competency training and staff portfolios in one place. Only HR and HODs sign in; staff do not. <span id="roleNoteEn"></span><br><small>Names and numbers in the pictures come from a test copy, not real staff.</small></div>
+  <div data-l="bm"><b>Pengurusan Staf</b> menyimpan penilaian tahunan, kad skor bulanan, kes tunjuk sebab, rekod amaran, rekod vaksin &amp; pengendali makanan (F21), latihan kompetensi dan portfolio staf GFB di satu tempat. Hanya HR dan HOD yang log masuk; staf tidak log masuk. <span id="roleNoteBm"></span><br><small>Nama dan angka dalam gambar adalah daripada salinan ujian, bukan staf sebenar.</small></div>
+</div>
+
+<!-- ============================================================ 1 -->
+<details id="start" data-roles="all">
+<summary><span data-l="en">1. Getting started</span><span data-l="bm">1. Bermula</span></summary>
+<div class="body">
+<div data-l="en">
+  <h3>Open the app</h3>
+  <ul><li>Link: <b>https://gfbtammy-droid.github.io/gfb-staff-management/</b> (HR sends it to you on WhatsApp).</li>
+  <li>Use Chrome or Edge on a computer, or Chrome / Safari on a phone.</li>
+  <li><b>Phone shortcut:</b> Android Chrome: menu ⋮ → <b>Add to Home screen</b>. iPhone Safari: Share ⬆ → <b>Add to Home Screen</b>.</li></ul>
+  <h3>Sign in</h3>
+  <ol><li>Type your <b>username</b>: the part of your GFB email before @gfbfood.com (for example <b>ahmadf</b>). The full email also works.</li>
+  <li>Type the password HR gave you. Tap <b class="ui">Show</b> to check what you typed.</li>
+  <li>Tap <b class="ui">Sign in</b>.</li></ol>
+  <figure><img src="guide/g-login.jpg" alt="Sign-in page"><figcaption>Sign-in page. "Bahasa Malaysia" at the bottom switches the language.</figcaption></figure>
+  <div class="tip">No email is sent when HR creates your account. HR gives you the link, username and password directly. If you forget your password, ask HR to reset it.</div>
+  <h3>Language, sign out</h3>
+  <ul><li>At the bottom of the menu: <b class="ui">BM</b> / <b class="ui">English</b> switches the language. <b class="ui">Sign out</b> signs you out.</li>
+  <li>On a phone, tap ☰ at the top left to open the menu.</li></ul>
+  <figure class="phone"><img src="guide/g-phone-menu.jpg" alt="Phone menu"><figcaption>Menu on a phone.</figcaption></figure>
+</div>
+<div data-l="bm">
+  <h3>Buka aplikasi</h3>
+  <ul><li>Pautan: <b>https://gfbtammy-droid.github.io/gfb-staff-management/</b> (HR hantar melalui WhatsApp).</li>
+  <li>Guna Chrome atau Edge di komputer, atau Chrome / Safari di telefon.</li>
+  <li><b>Pintasan di telefon:</b> Android Chrome: menu ⋮ → <b>Add to Home screen</b>. iPhone Safari: Kongsi ⬆ → <b>Add to Home Screen</b>.</li></ul>
+  <h3>Log masuk</h3>
+  <ol><li>Taip <b>nama pengguna</b> anda: bahagian e-mel GFB sebelum @gfbfood.com (contoh <b>ahmadf</b>). E-mel penuh juga boleh.</li>
+  <li>Taip kata laluan yang diberi oleh HR. Tekan <b class="ui">Tunjuk</b> untuk semak apa yang ditaip.</li>
+  <li>Tekan <b class="ui">Log masuk</b>.</li></ol>
+  <figure><img src="guide/g-login.jpg" alt="Halaman log masuk"><figcaption>Halaman log masuk. "Bahasa Malaysia" di bawah menukar bahasa.</figcaption></figure>
+  <div class="tip">Tiada e-mel dihantar apabila HR membuka akaun anda. HR akan beri pautan, nama pengguna dan kata laluan terus kepada anda. Jika lupa kata laluan, minta HR set semula.</div>
+  <h3>Bahasa, log keluar</h3>
+  <ul><li>Di bawah menu: <b class="ui">BM</b> / <b class="ui">English</b> menukar bahasa. <b class="ui">Log keluar</b> untuk keluar.</li>
+  <li>Di telefon, tekan ☰ di atas kiri untuk buka menu.</li></ul>
+  <figure class="phone"><img src="guide/g-phone-menu.jpg" alt="Menu telefon"><figcaption>Menu di telefon.</figcaption></figure>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 2 -->
+<details id="roles" data-roles="all">
+<summary><span data-l="en">2. Who can do what</span><span data-l="bm">2. Siapa boleh buat apa</span></summary>
+<div class="body">
+<div data-l="en">
+<table><tr><th>Role</th><th>Sees</th><th>Can do</th></tr>
+<tr><td><b>HR (Admin)</b></td><td>Everything</td><td>Approve or return appraisals and scorecards, record show cause decisions, keep the staff list, Vaccine &amp; Training register and training records, add users, change settings.</td></tr>
+<tr><td><b>HOD</b></td><td>Only the department(s) ticked for him / her</td><td>Fill in and submit appraisals and monthly scorecards, raise and follow up show cause cases for his / her staff. Views (cannot edit) staff, Vaccine &amp; Training and training records of own staff.</td></tr>
+<tr><td><b>Viewer</b></td><td>Only the ticked department(s)</td><td>Read only (for example a director).</td></tr>
+<tr><td><b>Pending</b></td><td>Nothing</td><td>Waiting for HR to give a role.</td></tr></table>
+<div class="tip"><b>What a HOD does not see:</b> his / her own appraisal, any show cause about himself / herself, other HODs and supervisors, and other departments. Supervisors and HODs are appraised under <b>SUP (Supervisors)</b>, which only HR has.</div>
+</div>
+<div data-l="bm">
+<table><tr><th>Peranan</th><th>Nampak</th><th>Boleh buat</th></tr>
+<tr><td><b>HR (Admin)</b></td><td>Semua</td><td>Luluskan atau pulangkan penilaian dan kad skor, rekod keputusan tunjuk sebab, jaga senarai staf, daftar Vaksin &amp; Latihan dan rekod latihan, tambah pengguna, ubah tetapan.</td></tr>
+<tr><td><b>HOD</b></td><td>Hanya jabatan yang ditanda untuknya</td><td>Isi dan hantar penilaian tahunan dan kad skor bulanan, buka dan urus kes tunjuk sebab untuk staf sendiri. Boleh lihat (tidak boleh ubah) rekod staf, Vaksin &amp; Latihan dan latihan staf sendiri.</td></tr>
+<tr><td><b>Viewer</b></td><td>Hanya jabatan yang ditanda</td><td>Baca sahaja (contoh pengarah).</td></tr>
+<tr><td><b>Pending</b></td><td>Tiada</td><td>Menunggu HR beri peranan.</td></tr></table>
+<div class="tip"><b>Apa yang HOD tidak nampak:</b> penilaian dirinya sendiri, kes tunjuk sebab tentang dirinya, HOD dan penyelia lain, dan jabatan lain. Penyelia dan HOD dinilai di bawah <b>SUP (Penyelia)</b>, yang hanya ada pada HR.</div>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 3 -->
+<details id="nav" data-roles="all">
+<summary><span data-l="en">3. Finding your way around</span><span data-l="bm">3. Cara guna skrin</span></summary>
+<div class="body">
+<div data-l="en">
+  <h3>Dashboard</h3>
+  <p>Shows this year's appraisals, latest scorecards, open show cause cases (overdue ones in red) and the Vaccine &amp; Training summary for the departments you can see. Click a line to open it.</p>
+  <figure><img src="guide/g-hod-dashboard.jpg" alt="Dashboard"><figcaption>Dashboard of a Production HOD.</figcaption></figure>
+  <h3>Lists and tables</h3>
+  <ul><li>Click a <b>column heading</b> to sort; click again to reverse.</li>
+  <li>Use the filters (year, department, status) and the search box above each list.</li>
+  <li><b class="ui">Export CSV</b> downloads the list for Excel. <b class="ui">⎙ Print</b> opens a print window; choose <b>Save as PDF</b> to keep a copy. If nothing opens, allow pop-ups for this site.</li></ul>
+  <h3>Status colours</h3>
+  <p><span class="chip d">Draft</span> being filled in · <span class="chip p">Submitted</span> waiting for HR · <span class="chip g">Approved</span> locked and printable · <span class="chip a">AMBER / Due</span> needs attention soon · <span class="chip r">RED / Expired / Overdue</span> needs action now.</p>
+  <h3>Saving</h3>
+  <ul><li>Always press <b class="ui">Save</b> (or <b class="ui">Save draft</b>) before leaving a page. The app warns you if you try to leave with unsaved changes.</li>
+  <li>The app refreshes every few seconds. If someone else saved the same record while you had it open, a red note appears: click <b>Reload it</b> before saving.</li></ul>
+</div>
+<div data-l="bm">
+  <h3>Papan Pemuka</h3>
+  <p>Menunjukkan penilaian tahun ini, kad skor terkini, kes tunjuk sebab yang masih terbuka (yang lewat dalam warna merah) dan ringkasan Vaksin &amp; Latihan untuk jabatan anda. Klik satu baris untuk membukanya.</p>
+  <figure><img src="guide/g-hod-dashboard.jpg" alt="Papan Pemuka"><figcaption>Papan Pemuka HOD Pengeluaran.</figcaption></figure>
+  <h3>Senarai dan jadual</h3>
+  <ul><li>Klik <b>tajuk lajur</b> untuk susun; klik sekali lagi untuk terbalikkan.</li>
+  <li>Guna penapis (tahun, jabatan, status) dan kotak carian di atas setiap senarai.</li>
+  <li><b class="ui">Eksport CSV</b> memuat turun senarai untuk Excel. <b class="ui">⎙ Cetak</b> membuka tetingkap cetak; pilih <b>Save as PDF</b> untuk simpan salinan. Jika tiada apa yang terbuka, benarkan pop-up untuk laman ini.</li></ul>
+  <h3>Warna status</h3>
+  <p><span class="chip d">Draft</span> sedang diisi · <span class="chip p">Submitted</span> menunggu HR · <span class="chip g">Approved</span> dikunci dan boleh dicetak · <span class="chip a">AMBER / Due</span> perlu perhatian tidak lama lagi · <span class="chip r">RED / Expired / Overdue</span> perlu tindakan sekarang.</p>
+  <h3>Menyimpan</h3>
+  <ul><li>Sentiasa tekan <b class="ui">Simpan</b> (atau <b class="ui">Simpan draf</b>) sebelum keluar dari halaman. Aplikasi akan beri amaran jika ada perubahan belum disimpan.</li>
+  <li>Aplikasi dikemas kini setiap beberapa saat. Jika orang lain menyimpan rekod yang sama semasa anda membukanya, nota merah akan muncul: klik <b>Reload it</b> sebelum menyimpan.</li></ul>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 4 -->
+<details id="appraisal" data-roles="HOD Admin Viewer">
+<summary><span data-l="en">4. Annual appraisal</span><span data-l="bm">4. Penilaian tahunan</span><span class="tag">HOD · HR</span></summary>
+<div class="body">
+<div data-l="en">
+  <p>One appraisal per staff per year. <b>Final score = HOD score × 80% + self rating × 20%</b>. Rating 4 = Exceeded, 3 = Successfully Meet, 2 = Partially Meet, 1 = Did Not Meet Expectations.</p>
+  <figure><img src="guide/g-appraisals.jpg" alt="Appraisals list"><figcaption>Appraisals list with year and department filters.</figcaption></figure>
+  <h3>HOD: fill in and submit</h3>
+  <ol><li>Open <b>Appraisals</b>. If your staff have no appraisal for the year yet, press <b class="ui">+ Start appraisals</b>, check the year and press <b class="ui">Create</b>. A Draft is made for each of your active staff.</li>
+  <li>Click a staff. Check <b>Immediate superior</b>, <b>Assessment period</b> and <b>Position</b>.</li>
+  <li>Under <b>Key Results Area &amp; Assessment Criteria</b>, tick 4, 3, 2 or 1 for every criterion. The KRA scores and HOD score update by themselves.</li>
+  <li><b>Self rating</b>: the staff fills in the paper self-assessment; type his / her overall rating (1.00 to 4.00) here. The final score waits until this is entered.</li>
+  <li>Fill in <b>Areas for improvement</b>, <b>Trainings required / development measures</b>, <b>Employee comments / feedback</b> and, if needed, the <b>Performance Improvement Plan (PIP)</b>.</li>
+  <li><b>Target setting for new financial year</b>: score each target 1 to 4 with ▲ ▼, the same way as this year.</li>
+  <li>Press <b class="ui">Save draft</b> any time. When complete, press <b class="ui">Submit to HR</b>. The appraisal is then locked for you.</li></ol>
+  <figure><img src="guide/g-appraisal-top.jpg" alt="Appraisal form"><figcaption>Top of an appraisal: tick 4 to 1 for each criterion.</figcaption></figure>
+  <figure><img src="guide/g-appraisal-scores.jpg" alt="Scores"><figcaption>HOD score, self rating, final score and the increment / bonus guide (guide only, not applied to pay).</figcaption></figure>
+  <h3>HR: review</h3>
+  <ul><li>Open a <span class="chip p">Submitted</span> appraisal. Check it, then press <b class="ui">✔ Approve</b>, or <b class="ui">↩ Return to HOD</b> with a note in HR remarks. The HOD sees your note and can correct and resubmit.</li>
+  <li>HR can also fill in and approve an appraisal directly. <b class="ui">Reopen</b> unlocks an approved one if a correction is needed.</li></ul>
+  <h3>Print</h3>
+  <ul><li><b class="ui">⎙ Print</b> appears after HR approval. Signatures and dates are signed by hand on the printout.</li>
+  <li>To print many at once: <b>Reports</b> → "Appraisal – approved individual forms" → choose year and department.</li></ul>
+</div>
+<div data-l="bm">
+  <p>Satu penilaian bagi setiap staf setiap tahun. <b>Skor akhir = skor HOD × 80% + penilaian kendiri × 20%</b>. Penarafan 4 = Exceeded, 3 = Successfully Meet, 2 = Partially Meet, 1 = Did Not Meet Expectations.</p>
+  <figure><img src="guide/g-appraisals.jpg" alt="Senarai penilaian"><figcaption>Senarai penilaian dengan penapis tahun dan jabatan.</figcaption></figure>
+  <h3>HOD: isi dan hantar</h3>
+  <ol><li>Buka <b>Penilaian Tahunan</b>. Jika staf anda belum ada penilaian untuk tahun ini, tekan <b class="ui">+ Mula penilaian</b>, semak tahun dan tekan <b class="ui">Create</b>. Draf akan dibuat untuk setiap staf aktif anda.</li>
+  <li>Klik nama staf. Semak <b>Immediate superior</b>, <b>Assessment period</b> dan <b>Position</b>.</li>
+  <li>Di bawah <b>Key Results Area &amp; Assessment Criteria</b>, tanda 4, 3, 2 atau 1 untuk setiap kriteria. Skor KRA dan skor HOD dikira sendiri.</li>
+  <li><b>Penilaian kendiri</b>: staf mengisi borang penilaian kendiri bercetak; taip penarafan keseluruhannya (1.00 hingga 4.00) di sini. Skor akhir hanya keluar selepas ini diisi.</li>
+  <li>Isi <b>Bidang untuk penambahbaikan</b>, <b>Latihan diperlukan / langkah pembangunan</b>, <b>Komen / maklum balas pekerja</b> dan, jika perlu, <b>Pelan Peningkatan Prestasi (PIP)</b>.</li>
+  <li><b>Penetapan sasaran tahun kewangan baharu</b>: beri skor 1 hingga 4 bagi setiap sasaran dengan ▲ ▼, sama seperti tahun ini.</li>
+  <li>Tekan <b class="ui">Simpan draf</b> bila-bila masa. Bila lengkap, tekan <b class="ui">Hantar kepada HR</b>. Penilaian akan dikunci untuk anda.</li></ol>
+  <figure><img src="guide/g-appraisal-top.jpg" alt="Borang penilaian"><figcaption>Bahagian atas penilaian: tanda 4 hingga 1 bagi setiap kriteria.</figcaption></figure>
+  <figure><img src="guide/g-appraisal-scores.jpg" alt="Skor"><figcaption>Skor HOD, penilaian kendiri, skor akhir dan panduan kenaikan / bonus (panduan sahaja, tidak terus digunakan untuk gaji).</figcaption></figure>
+  <h3>HR: semak</h3>
+  <ul><li>Buka penilaian <span class="chip p">Submitted</span>. Semak, kemudian tekan <b class="ui">✔ Luluskan</b>, atau <b class="ui">↩ Return to HOD</b> dengan nota dalam HR remarks. HOD akan nampak nota itu dan boleh betulkan lalu hantar semula.</li>
+  <li>HR juga boleh isi dan luluskan penilaian terus. <b class="ui">Buka semula</b> membuka kunci penilaian yang sudah diluluskan jika perlu dibetulkan.</li></ul>
+  <h3>Cetak</h3>
+  <ul><li><b class="ui">⎙ Cetak</b> hanya muncul selepas HR meluluskan. Tandatangan dan tarikh ditulis tangan pada cetakan.</li>
+  <li>Untuk cetak banyak sekali gus: <b>Laporan</b> → "Appraisal – approved individual forms" → pilih tahun dan jabatan.</li></ul>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 5 -->
+<details id="scorecard" data-roles="HOD Admin Viewer">
+<summary><span data-l="en">5. Monthly scorecard</span><span data-l="bm">5. Kad skor bulanan</span><span class="tag">HOD · HR</span></summary>
+<div class="body">
+<div data-l="en">
+  <p>For Production, Warehouse and Quality: one scorecard per department per month. Incentive = (Team KPI + Behaviour) × attendance factor × gate × base RM.</p>
+  <figure><img src="guide/g-scorecards.jpg" alt="Scorecards"><figcaption>Choose the department tab and year; each tile is one month.</figcaption></figure>
+  <h3>HOD: fill in the month</h3>
+  <ol><li>Open <b>Scorecards</b>, choose your department tab, and click <b>+ Start month</b> on the month (or open an existing Draft).</li>
+  <li><b>Tier 0 · Compliance gate</b>: choose Pass / To Improve / Fail for each item. A <b>Fail</b> on a critical item cuts every payout to the gate floor.</li>
+  <li><b>Tier 1 · Productivity KPIs (team)</b>: type the <b>Actual</b> for each KPI. Score 3 = at threshold, 5 = at target. Add a note for any RED.</li>
+  <li><b>Tier 2 · Behaviour &amp; discipline (individual)</b>: grade each staff 1 to 5 on each criterion.</li>
+  <li><b>Attendance &amp; incentive</b>: type worked hours, approved leave, OT 1.5x and OT 2.0x for each staff, or press <b class="ui">Paste hours</b> and paste the rows from the HR Infotech <i>Working Hours Summary Report</i>. <b class="ui">+ Add staff</b> adds someone missing; × removes a row.</li>
+  <li>Press <b class="ui">Save</b>. When complete, press <b class="ui">Submit to HR</b>. The month is then locked for you.</li></ol>
+  <figure><img src="guide/g-scorecard-top.jpg" alt="Scorecard top"><figcaption>Summary boxes and the compliance gate.</figcaption></figure>
+  <figure><img src="guide/g-scorecard-kpi.jpg" alt="KPIs"><figcaption>Team KPIs: type the Actual; score, contribution and flag update by themselves.</figcaption></figure>
+  <figure><img src="guide/g-scorecard-bottom.jpg" alt="Attendance and incentive"><figcaption>Attendance and incentive per staff.</figcaption></figure>
+  <h3>HR: review and print</h3>
+  <ul><li>Open the <span class="chip p">Submitted</span> month: <b class="ui">✔ Approve</b> or <b class="ui">↩ Return to HOD</b> with a reason. HR can also fill in, submit and approve a month itself. <b class="ui">Reopen</b> unlocks an approved month.</li>
+  <li><b>Month policy</b> (HR only) changes standard hours, cap, gate floor or base incentive for that month only. Department defaults are in <b>Settings</b>.</li>
+  <li><b class="ui">⎙ Print</b> appears after approval. <b>Reports</b> prints all departments' approved scorecards for a month, the monthly summary and the yearly incentive report.</li>
+  <li><b>Trend</b> shows KPI and payout month by month.</li></ul>
+</div>
+<div data-l="bm">
+  <p>Untuk Pengeluaran, Gudang dan Kualiti: satu kad skor bagi setiap jabatan setiap bulan. Insentif = (KPI pasukan + Tingkah laku) × faktor kehadiran × gate × asas RM.</p>
+  <figure><img src="guide/g-scorecards.jpg" alt="Kad skor"><figcaption>Pilih tab jabatan dan tahun; setiap petak ialah satu bulan.</figcaption></figure>
+  <h3>HOD: isi bulan</h3>
+  <ol><li>Buka <b>Kad Skor Bulanan</b>, pilih tab jabatan anda, dan klik <b>+ Mula bulan</b> pada bulan berkenaan (atau buka Draf yang sedia ada).</li>
+  <li><b>Tier 0 · Pintu pematuhan</b>: pilih Pass / To Improve / Fail untuk setiap item. <b>Fail</b> pada item kritikal akan memotong semua bayaran ke paras gate floor.</li>
+  <li><b>Tier 1 · KPI produktiviti (pasukan)</b>: taip <b>Actual</b> bagi setiap KPI. Skor 3 = pada threshold, 5 = pada sasaran. Tulis nota bagi setiap RED.</li>
+  <li><b>Tier 2 · Tingkah laku &amp; disiplin (individu)</b>: beri gred 1 hingga 5 kepada setiap staf bagi setiap kriteria.</li>
+  <li><b>Kehadiran &amp; insentif</b>: taip jam bekerja, cuti diluluskan, OT 1.5x dan OT 2.0x bagi setiap staf, atau tekan <b class="ui">Tampal jam</b> dan tampal baris daripada <i>Working Hours Summary Report</i> HR Infotech. <b class="ui">+ Tambah staf</b> untuk tambah staf yang tiada; × untuk buang baris.</li>
+  <li>Tekan <b class="ui">Simpan</b>. Bila lengkap, tekan <b class="ui">Hantar kepada HR</b>. Bulan itu akan dikunci untuk anda.</li></ol>
+  <figure><img src="guide/g-scorecard-top.jpg" alt="Atas kad skor"><figcaption>Kotak ringkasan dan pintu pematuhan.</figcaption></figure>
+  <figure><img src="guide/g-scorecard-kpi.jpg" alt="KPI"><figcaption>KPI pasukan: taip Actual; skor, sumbangan dan bendera dikira sendiri.</figcaption></figure>
+  <figure><img src="guide/g-scorecard-bottom.jpg" alt="Kehadiran dan insentif"><figcaption>Kehadiran dan insentif bagi setiap staf.</figcaption></figure>
+  <h3>HR: semak dan cetak</h3>
+  <ul><li>Buka bulan yang <span class="chip p">Submitted</span>: <b class="ui">✔ Luluskan</b> atau <b class="ui">↩ Return to HOD</b> dengan sebab. HR juga boleh isi, hantar dan luluskan sendiri. <b class="ui">Buka semula</b> membuka kunci bulan yang telah diluluskan.</li>
+  <li><b>Month policy</b> (HR sahaja) mengubah jam standard, had, gate floor atau insentif asas untuk bulan itu sahaja. Nilai asal jabatan ada di <b>Tetapan</b>.</li>
+  <li><b class="ui">⎙ Cetak</b> muncul selepas diluluskan. <b>Laporan</b> boleh cetak kad skor yang diluluskan bagi semua jabatan untuk satu bulan, ringkasan bulanan dan laporan insentif tahunan.</li>
+  <li><b>Trend</b> menunjukkan KPI dan bayaran bulan demi bulan.</li></ul>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 6 -->
+<details id="showcause" data-roles="HOD Admin">
+<summary><span data-l="en">6. Show cause (disciplinary)</span><span data-l="bm">6. Tunjuk sebab (tatatertib)</span><span class="tag">HOD · HR</span></summary>
+<div class="body">
+<div data-l="en">
+  <p>Follows the Employee Disciplinary Management Form (Rev2607). Each case gets a number <b>GFB/HR/EMP/YY/NNN</b>. Steps: <b>1. Draft → 2. Issued to employee → 3. Response received → 4. Submitted to HR → 5. Decided → 6. Filed</b>. The "Next" line on each case tells you what to do.</p>
+  <figure><img src="guide/g-capa.jpg" alt="Show cause list"><figcaption>Show cause list. Overdue responses are shown in red.</figcaption></figure>
+  <h3>HOD: raise a case</h3>
+  <ol><li><b>Show Cause</b> → <b class="ui">+ New show cause</b>. Choose the form: <b>Attendance Issue</b> (late, absent without leave, no punch, left early) or <b>MisConduct</b> (negligence, not following instructions, SOP or safety). Choose the date and the employee, press <b class="ui">Create</b>.</li>
+  <li>Tick the type of issue, write the <b>facts only</b> (what, when, where, who), the consequences, and the questions the employee must answer (<b class="ui">+ line</b> adds a question). Press <b class="ui">Save</b>.</li>
+  <li>Press <b class="ui">⎙ Print form</b>, hand it to the employee, then press <b class="ui">Issue to employee</b>. Allow at least 24 hours for the written reply.</li>
+  <li>When the form comes back, type the employee's reply <b>word for word</b> (never write it for him / her), press <b class="ui">Response received</b>, then <b class="ui">Submit to HR</b>.</li></ol>
+  <figure><img src="guide/g-capa-new.jpg" alt="New show cause"><figcaption>New show cause: choose the right form.</figcaption></figure>
+  <figure><img src="guide/g-case-top.jpg" alt="Case"><figcaption>Case page with progress steps and the Next line.</figcaption></figure>
+  <div class="warn">The IC / passport number is <b>not stored</b> in the app (PDPA). Write it by hand on the printed form. Signatures are also signed on paper.</div>
+  <div class="tip">Cases about supervisors and HODs are handled by HR only. A HOD cannot see or raise a case about a supervisor or HOD.</div>
+  <h3>HR: decide and file</h3>
+  <ol><li>Open the case, read the reply, fill in <b>Keputusan Syarikat / Company Decision</b>: Warning, No Action Required, Verbal Warning 1–2 or Written Warning 1–3, plus suspension without pay or free-meal suspension if any. The case shows any previous formal warnings.</li>
+  <li>Press <b class="ui">Record decision</b>, print, get signatures, then press <b class="ui">Mark filed</b>.</li>
+  <li><b>Signed paper form</b> (HR only): <b class="ui">⬆ Upload signed form</b> keeps the scan with the case. <b class="ui">✨ Read &amp; fill</b> reads the handwriting and fills the fields as a draft: compare every ticked row with the scan, correct it, press <b class="ui">Apply ticked fields</b>, then <b class="ui">Save</b>.</li></ol>
+  <figure><img src="guide/g-case-scan.jpg" alt="Signed form"><figcaption>Signed paper form card (HR only).</figcaption></figure>
+  <figure><img src="guide/g-case-decision.jpg" alt="Decision"><figcaption>Company decision (HR only).</figcaption></figure>
+</div>
+<div data-l="bm">
+  <p>Mengikut Borang Pengurusan Tatatertib Pekerja (Rev2607). Setiap kes diberi nombor <b>GFB/HR/EMP/YY/NNN</b>. Langkah: <b>1. Draft → 2. Issued to employee → 3. Response received → 4. Submitted to HR → 5. Decided → 6. Filed</b>. Baris "Next" pada setiap kes memberitahu langkah seterusnya.</p>
+  <figure><img src="guide/g-capa.jpg" alt="Senarai tunjuk sebab"><figcaption>Senarai tunjuk sebab. Jawapan yang lewat ditunjukkan dalam warna merah.</figcaption></figure>
+  <h3>HOD: buka kes</h3>
+  <ol><li><b>Tunjuk Sebab</b> → <b class="ui">+ New show cause</b>. Pilih borang: <b>Attendance Issue</b> (lewat, tidak hadir tanpa kebenaran, tidak punch, keluar awal) atau <b>MisConduct</b> (kecuaian, tidak ikut arahan, SOP atau keselamatan). Pilih tarikh dan pekerja, tekan <b class="ui">Create</b>.</li>
+  <li>Tanda jenis isu, tulis <b>fakta sahaja</b> (apa, bila, di mana, siapa), akibatnya, dan soalan yang mesti dijawab oleh pekerja (<b class="ui">+ line</b> untuk tambah soalan). Tekan <b class="ui">Simpan</b>.</li>
+  <li>Tekan <b class="ui">⎙ Cetak form</b>, serahkan kepada pekerja, kemudian tekan <b class="ui">Issue to employee</b>. Beri sekurang-kurangnya 24 jam untuk jawapan bertulis.</li>
+  <li>Bila borang dipulangkan, taip jawapan pekerja <b>perkataan demi perkataan</b> (jangan sekali-kali tulis bagi pihaknya), tekan <b class="ui">Response received</b>, kemudian <b class="ui">Submit to HR</b>.</li></ol>
+  <figure><img src="guide/g-capa-new.jpg" alt="Tunjuk sebab baharu"><figcaption>Tunjuk sebab baharu: pilih borang yang betul.</figcaption></figure>
+  <figure><img src="guide/g-case-top.jpg" alt="Kes"><figcaption>Halaman kes dengan langkah kemajuan dan baris Next.</figcaption></figure>
+  <div class="warn">Nombor IC / pasport <b>tidak disimpan</b> dalam aplikasi (PDPA). Tulis dengan tangan pada borang bercetak. Tandatangan juga dibuat di atas kertas.</div>
+  <div class="tip">Kes melibatkan penyelia dan HOD diuruskan oleh HR sahaja. HOD tidak boleh melihat atau membuka kes tentang penyelia atau HOD.</div>
+  <h3>HR: buat keputusan dan fail</h3>
+  <ol><li>Buka kes, baca jawapan, isi <b>Keputusan Syarikat / Company Decision</b>: Peringatan, Tiada Tindakan Diperlukan, Amaran Lisan 1–2 atau Amaran Bertulis 1–3, serta penggantungan tanpa gaji atau penggantungan makan percuma jika ada. Kes menunjukkan amaran rasmi terdahulu jika ada.</li>
+  <li>Tekan <b class="ui">Record decision</b>, cetak, dapatkan tandatangan, kemudian tekan <b class="ui">Mark filed</b>.</li>
+  <li><b>Signed paper form</b> (HR sahaja): <b class="ui">⬆ Upload signed form</b> menyimpan imbasan bersama kes. <b class="ui">✨ Read &amp; fill</b> membaca tulisan tangan dan mengisi ruangan sebagai draf: bandingkan setiap baris yang ditanda dengan imbasan, betulkan, tekan <b class="ui">Apply ticked fields</b>, kemudian <b class="ui">Simpan</b>.</li></ol>
+  <figure><img src="guide/g-case-scan.jpg" alt="Borang bertandatangan"><figcaption>Kad borang bertandatangan (HR sahaja).</figcaption></figure>
+  <figure><img src="guide/g-case-decision.jpg" alt="Keputusan"><figcaption>Keputusan syarikat (HR sahaja).</figcaption></figure>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 7 -->
+<details id="warnings" data-roles="all">
+<summary><span data-l="en">7. Warnings register</span><span data-l="bm">7. Rekod amaran</span></summary>
+<div class="body">
+<div data-l="en">
+  <p>Filled automatically from show cause cases when HR's decision is Verbal Warning 1–2 or Written Warning 1–3. An informal "Warning (Peringatan)" is not put on the personal file, so it is not listed. <b>Summary by staff</b> shows the highest level and the next level in sequence. Print or Export CSV by department and year.</p>
+  <figure><img src="guide/g-warnings.jpg" alt="Warnings"><figcaption>Warnings register.</figcaption></figure>
+</div>
+<div data-l="bm">
+  <p>Diisi secara automatik daripada kes tunjuk sebab apabila keputusan HR ialah Amaran Lisan 1–2 atau Amaran Bertulis 1–3. "Peringatan" tidak rasmi tidak dimasukkan ke fail peribadi, jadi tidak disenaraikan. <b>Summary by staff</b> menunjukkan tahap tertinggi dan tahap seterusnya mengikut turutan. Cetak atau Eksport CSV mengikut jabatan dan tahun.</p>
+  <figure><img src="guide/g-warnings.jpg" alt="Rekod amaran"><figcaption>Rekod amaran.</figcaption></figure>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 8 -->
+<details id="vaccine" data-roles="all">
+<summary><span data-l="en">8. Vaccine &amp; Training register (F21)</span><span data-l="bm">8. Daftar Vaksin &amp; Latihan (F21)</span></summary>
+<div class="body">
+<div data-l="en">
+  <p>Replaces the F21 Typhoid Injection &amp; Food Handler Training Checklist. For each person: <b>typhoid injection expiry</b> (every 3 years), <b>food handler training</b> (once) and <b>halal awareness training</b> (every 3 years, next due worked out by the app). <span class="chip a">Due</span> = expires within 60 days; <span class="chip r">Expired / No record</span> = action needed.</p>
+  <figure><img src="guide/g-health.jpg" alt="Register"><figcaption>Register: filter "Needs action" shows who to send for injection or training.</figcaption></figure>
+  <h3>HR: update after an injection or training</h3>
+  <ol><li>Click the person. Enter the <b>Typhoid: injection date</b>; the expiry is set 3 years later. Or enter the training dates.</li>
+  <li>Tick <b>Food handler</b> only for people who handle food; office staff can be unticked (shows "Not required").</li>
+  <li>Press <b class="ui">Save</b>. Every date change is kept in the change history.</li>
+  <li><b class="ui">+ Add person</b> adds agency or contract workers not in the staff list. New staff appear in a banner with <b class="ui">Add them</b>.</li></ol>
+  <figure><img src="guide/g-health-form.jpg" alt="Edit"><figcaption>Updating a person.</figcaption></figure>
+  <p><b class="ui">⎙ Print F21</b> prints the controlled F21 layout (Form No. F21, Revision 02) with Staff ID instead of IC. HODs can view their own department but cannot edit.</p>
+</div>
+<div data-l="bm">
+  <p>Menggantikan F21 Senarai Semak Suntikan Tifoid &amp; Latihan Pengendali Makanan. Bagi setiap orang: <b>tarikh luput suntikan tifoid</b> (setiap 3 tahun), <b>latihan pengendali makanan</b> (sekali seumur hidup) dan <b>latihan kesedaran halal</b> (setiap 3 tahun, tarikh seterusnya dikira oleh aplikasi). <span class="chip a">Due</span> = luput dalam 60 hari; <span class="chip r">Expired / No record</span> = perlu tindakan.</p>
+  <figure><img src="guide/g-health.jpg" alt="Daftar"><figcaption>Daftar: penapis "Needs action" menunjukkan siapa perlu dihantar untuk suntikan atau latihan.</figcaption></figure>
+  <h3>HR: kemas kini selepas suntikan atau latihan</h3>
+  <ol><li>Klik nama orang itu. Isi <b>Typhoid: injection date</b>; tarikh luput diset 3 tahun kemudian. Atau isi tarikh latihan.</li>
+  <li>Tanda <b>Food handler</b> hanya untuk yang mengendalikan makanan; staf pejabat boleh dibuang tanda (akan tunjuk "Not required").</li>
+  <li>Tekan <b class="ui">Simpan</b>. Setiap perubahan tarikh disimpan dalam sejarah perubahan.</li>
+  <li><b class="ui">+ Add person</b> untuk tambah pekerja agensi atau kontrak yang tiada dalam senarai staf. Staf baharu akan muncul dalam banner dengan butang <b class="ui">Add them</b>.</li></ol>
+  <figure><img src="guide/g-health-form.jpg" alt="Kemas kini"><figcaption>Kemas kini rekod seseorang.</figcaption></figure>
+  <p><b class="ui">⎙ Cetak F21</b> mencetak susun atur F21 rasmi (Form No. F21, Revision 02) dengan Staff ID menggantikan IC. HOD boleh melihat jabatan sendiri tetapi tidak boleh mengubah.</p>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 9 -->
+<details id="training" data-roles="all">
+<summary><span data-l="en">9. Competency training and staff portfolio</span><span data-l="bm">9. Latihan kompetensi dan portfolio staf</span></summary>
+<div class="body">
+<div data-l="en">
+  <p><b>Training</b> lists every training session with the company: title, course content, date, duration, provider and trainer, and certificate expiry (for example first aid, 3 years). A HOD sees only the trainings his / her own staff attended, and only those staff.</p>
+  <figure><img src="guide/g-training.jpg" alt="Training"><figcaption>Training list.</figcaption></figure>
+  <h3>HR: record a training</h3>
+  <ol><li><b class="ui">+ Record training</b>. Fill in the title, description / course content, dates, duration, category, provider, trainer, venue, funding (e.g. HRD Corp) and, if the certificate expires, <b>Certificate valid (years)</b>.</li>
+  <li>Tick everyone on the attendance sheet ("tick all" ticks a whole department). Type agency workers under "Others", one per line.</li>
+  <li>Press <b class="ui">Save</b>. On the training page use <b class="ui">⬆ Add file</b> to attach the attendance sheet, course outline or certificates (HR only).</li></ol>
+  <figure><img src="guide/g-training-form.jpg" alt="Record training"><figcaption>Recording a training.</figcaption></figure>
+  <h3>Staff portfolio</h3>
+  <p>Click any name in <b>Staff</b> (or in a training's attendee list) to open the portfolio: competency training with descriptions and certificate status, F21 vaccine status, appraisals and formal warnings. <b class="ui">⎙ Print portfolio</b> prints the Staff Training &amp; Competency Record.</p>
+  <figure><img src="guide/g-portfolio.jpg" alt="Portfolio"><figcaption>Staff portfolio.</figcaption></figure>
+</div>
+<div data-l="bm">
+  <p><b>Latihan Kompetensi</b> menyenaraikan setiap sesi latihan bersama syarikat: tajuk, kandungan kursus, tarikh, tempoh, penyedia dan jurulatih, serta tarikh luput sijil (contoh pertolongan cemas, 3 tahun). HOD hanya nampak latihan yang dihadiri oleh staf sendiri, dan hanya staf itu.</p>
+  <figure><img src="guide/g-training.jpg" alt="Latihan"><figcaption>Senarai latihan.</figcaption></figure>
+  <h3>HR: rekod latihan</h3>
+  <ol><li><b class="ui">+ Record training</b>. Isi tajuk, penerangan / kandungan kursus, tarikh, tempoh, kategori, penyedia, jurulatih, tempat, pembiayaan (contoh HRD Corp) dan, jika sijil ada tarikh luput, <b>Certificate valid (years)</b>.</li>
+  <li>Tanda semua yang ada dalam senarai kehadiran ("tick all" menanda seluruh jabatan). Taip nama pekerja agensi di "Others", satu nama satu baris.</li>
+  <li>Tekan <b class="ui">Simpan</b>. Di halaman latihan, guna <b class="ui">⬆ Add file</b> untuk lampirkan senarai kehadiran, rangka kursus atau sijil (HR sahaja).</li></ol>
+  <figure><img src="guide/g-training-form.jpg" alt="Rekod latihan"><figcaption>Merekod latihan.</figcaption></figure>
+  <h3>Portfolio staf</h3>
+  <p>Klik mana-mana nama di <b>Staf</b> (atau dalam senarai peserta latihan) untuk buka portfolio: latihan kompetensi dengan penerangan dan status sijil, status vaksin F21, penilaian dan amaran rasmi. <b class="ui">⎙ Print portfolio</b> mencetak Rekod Latihan &amp; Kompetensi Staf.</p>
+  <figure><img src="guide/g-portfolio.jpg" alt="Portfolio"><figcaption>Portfolio staf.</figcaption></figure>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 10 -->
+<details id="staff" data-roles="Admin HOD">
+<summary><span data-l="en">10. Staff list</span><span data-l="bm">10. Senarai staf</span></summary>
+<div class="body">
+<div data-l="en">
+  <p>HR keeps the staff list. HODs see their own staff. Click a staff to open the portfolio; HR then uses <b class="ui">Edit profile</b>.</p>
+  <figure><img src="guide/g-staff.jpg" alt="Staff"><figcaption>Staff list.</figcaption></figure>
+  <h3>HR: add or change a staff</h3>
+  <ul><li><b class="ui">+ Add staff</b>: Employee ID (from HR Infotech), full name (saved in capital letters), position, immediate superior (choose from the list), grade.</li>
+  <li><b>Home department</b>: where the staff works (scorecard, show cause, F21). <b>Appraised under</b>: who sees the appraisal. Put supervisors and HODs under <b>Supervisors (SUP)</b>.</li>
+  <li><b>Performance record</b>: <i>Yearly appraisal only</i>, or <i>Monthly scorecard + yearly appraisal</i>. Managerial staff are yearly only.</li>
+  <li>When someone leaves, untick <b>Active</b> instead of deleting, so the history is kept.</li></ul>
+</div>
+<div data-l="bm">
+  <p>HR menjaga senarai staf. HOD nampak staf sendiri. Klik nama staf untuk buka portfolio; HR kemudian tekan <b class="ui">Edit profile</b>.</p>
+  <figure><img src="guide/g-staff.jpg" alt="Staf"><figcaption>Senarai staf.</figcaption></figure>
+  <h3>HR: tambah atau ubah staf</h3>
+  <ul><li><b class="ui">+ Tambah staf</b>: Employee ID (daripada HR Infotech), nama penuh (disimpan dalam huruf besar), jawatan, ketua terdekat (pilih daripada senarai), gred.</li>
+  <li><b>Home department</b>: tempat staf bekerja (kad skor, tunjuk sebab, F21). <b>Appraised under</b>: siapa yang nampak penilaiannya. Letak penyelia dan HOD di bawah <b>Supervisors (SUP)</b>.</li>
+  <li><b>Performance record</b>: <i>Yearly appraisal only</i>, atau <i>Monthly scorecard + yearly appraisal</i>. Staf pengurusan hanya penilaian tahunan.</li>
+  <li>Bila staf berhenti, buang tanda <b>Active</b> dan jangan padam, supaya sejarah disimpan.</li></ul>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 11 -->
+<details id="reports" data-roles="all">
+<summary><span data-l="en">11. Reports and printing</span><span data-l="bm">11. Laporan dan cetakan</span></summary>
+<div class="body">
+<div data-l="en">
+  <p><b>Reports</b> → choose the report, then year / month / period, department and status → <b class="ui">⎙ Print</b> or <b class="ui">Export CSV</b>. Reports include appraisal yearly summary and batch forms, scorecard monthly summary, batch scorecards and yearly incentive, show cause, staff warnings, the F21 checklist and the staff list. Batch printing puts each form on its own page; only approved forms are printed.</p>
+  <figure><img src="guide/g-reports.jpg" alt="Reports"><figcaption>Reports page with preview.</figcaption></figure>
+  <div class="tip">In the print window choose <b>Save as PDF</b> to keep a copy or send by email (with HR approval for personal data).</div>
+</div>
+<div data-l="bm">
+  <p><b>Laporan</b> → pilih laporan, kemudian tahun / bulan / tempoh, jabatan dan status → <b class="ui">⎙ Cetak</b> atau <b class="ui">Eksport CSV</b>. Laporan termasuk ringkasan penilaian tahunan dan cetakan borang beramai-ramai, ringkasan kad skor bulanan, cetakan kad skor dan insentif tahunan, tunjuk sebab, amaran staf, senarai semak F21 dan senarai staf. Cetakan beramai-ramai meletakkan setiap borang di halaman sendiri; hanya borang yang diluluskan dicetak.</p>
+  <figure><img src="guide/g-reports.jpg" alt="Laporan"><figcaption>Halaman laporan dengan pratonton.</figcaption></figure>
+  <div class="tip">Dalam tetingkap cetak pilih <b>Save as PDF</b> untuk simpan salinan atau hantar melalui e-mel (dengan kelulusan HR bagi data peribadi).</div>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 12 -->
+<details id="users" data-roles="Admin">
+<summary><span data-l="en">12. HR: users and access</span><span data-l="bm">12. HR: pengguna dan akses</span><span class="tag">HR</span></summary>
+<div class="body">
+<div data-l="en">
+  <figure><img src="guide/g-users.jpg" alt="Users"><figcaption>Users: role, departments and active.</figcaption></figure>
+  <h3>Add a user</h3>
+  <ol><li><b>Users</b> → <b class="ui">+ Add user</b>. Type the GFB email, display name, role and tick the department(s). A password is suggested (<b class="ui">New</b> gives another).</li>
+  <li>Press <b class="ui">Create account</b>, then <b class="ui">📋 Copy sign-in message (for WhatsApp)</b> and send it privately. No email is sent.</li></ol>
+  <figure><img src="guide/g-user-add.jpg" alt="Add user"><figcaption>Add user.</figcaption></figure>
+  <h3>Reset a password</h3>
+  <p><b class="ui">Reset password</b> → keep or change the suggested password → <b class="ui">Set password</b> (the password only changes when you press this) → copy the sign-in message.</p>
+  <h3>Change access</h3>
+  <ul><li>Change the role or ticked departments, then press <b class="ui">Save</b> on that row.</li>
+  <li>Do not tick <b>SUP</b> for a HOD: SUP holds the supervisors' and HODs' own appraisals and cases.</li>
+  <li>Untick <b>Active</b> to stop someone signing in. You cannot remove your own Admin access.</li></ul>
+</div>
+<div data-l="bm">
+  <figure><img src="guide/g-users.jpg" alt="Pengguna"><figcaption>Pengguna: peranan, jabatan dan aktif.</figcaption></figure>
+  <h3>Tambah pengguna</h3>
+  <ol><li><b>Pengguna</b> → <b class="ui">+ Add user</b>. Taip e-mel GFB, nama paparan, peranan dan tanda jabatan. Kata laluan dicadangkan (<b class="ui">New</b> untuk cadangan lain).</li>
+  <li>Tekan <b class="ui">Create account</b>, kemudian <b class="ui">📋 Copy sign-in message (for WhatsApp)</b> dan hantar secara peribadi. Tiada e-mel dihantar.</li></ol>
+  <figure><img src="guide/g-user-add.jpg" alt="Tambah pengguna"><figcaption>Tambah pengguna.</figcaption></figure>
+  <h3>Set semula kata laluan</h3>
+  <p><b class="ui">Reset password</b> → kekalkan atau tukar kata laluan yang dicadangkan → <b class="ui">Set password</b> (kata laluan hanya bertukar bila butang ini ditekan) → salin mesej log masuk.</p>
+  <h3>Ubah akses</h3>
+  <ul><li>Tukar peranan atau jabatan yang ditanda, kemudian tekan <b class="ui">Simpan</b> pada baris itu.</li>
+  <li>Jangan tanda <b>SUP</b> untuk HOD: SUP menyimpan penilaian dan kes penyelia serta HOD sendiri.</li>
+  <li>Buang tanda <b>Active</b> untuk menghalang seseorang log masuk. Anda tidak boleh membuang akses Admin anda sendiri.</li></ul>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 13 -->
+<details id="settings" data-roles="Admin">
+<summary><span data-l="en">13. HR: settings, backup and audit trail</span><span data-l="bm">13. HR: tetapan, sandaran dan jejak audit</span><span class="tag">HR</span></summary>
+<div class="body">
+<div data-l="en">
+  <ul><li><b>Departments &amp; scorecard templates</b>: KPIs (target, threshold, weight), compliance gate items, behaviour criteria, base incentive, cap, standard hours and form number for each department. Changes apply to new months.</li>
+  <li><b>Appraisal form &amp; rating</b>: KRAs, criteria and weights, HOD / self weighting, rating bands and the increment / bonus guide.</li>
+  <li><b>Backup</b>: <b class="ui">Download backup</b> saves all records to a file. Keep it somewhere safe; it contains personal data.</li>
+  <li><b>Audit trail</b>: every change (who, when, before and after) and recent sign-ins.</li></ul>
+  <figure><img src="guide/g-settings.jpg" alt="Settings"><figcaption>Settings.</figcaption></figure>
+</div>
+<div data-l="bm">
+  <ul><li><b>Departments &amp; scorecard templates</b>: KPI (sasaran, threshold, pemberat), item pintu pematuhan, kriteria tingkah laku, insentif asas, had, jam standard dan nombor borang bagi setiap jabatan. Perubahan digunakan untuk bulan baharu.</li>
+  <li><b>Appraisal form &amp; rating</b>: KRA, kriteria dan pemberat, pemberat HOD / kendiri, jalur penarafan dan panduan kenaikan / bonus.</li>
+  <li><b>Backup</b>: <b class="ui">Download backup</b> menyimpan semua rekod ke dalam fail. Simpan di tempat selamat; ia mengandungi data peribadi.</li>
+  <li><b>Jejak Audit</b>: setiap perubahan (siapa, bila, sebelum dan selepas) dan log masuk terkini.</li></ul>
+  <figure><img src="guide/g-settings.jpg" alt="Tetapan"><figcaption>Tetapan.</figcaption></figure>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 14 -->
+<details id="faq" data-roles="all">
+<summary><span data-l="en">14. Questions and problems</span><span data-l="bm">14. Soalan dan masalah</span></summary>
+<div class="body">
+<div data-l="en">
+<table><tr><th>Problem</th><th>What to do</th></tr>
+<tr><td>"Wrong username or password"</td><td>Use the part of your email before @gfbfood.com, no spaces. Tap Show to check. Still wrong: ask HR to reset your password.</td></tr>
+<tr><td>Signed in but "Waiting for access"</td><td>HR has not given you a role yet. Ask HR.</td></tr>
+<tr><td>The page looks old or a new button is missing</td><td>Press <b>Ctrl + Shift + R</b> (computer) or pull down to refresh (phone).</td></tr>
+<tr><td>A menu item is missing</td><td>Your role does not include it (for example Users and Settings are HR only).</td></tr>
+<tr><td>I cannot change an appraisal or scorecard</td><td>It is <span class="chip p">Submitted</span> (with HR) or <span class="chip g">Approved</span>. Ask HR to return or reopen it.</td></tr>
+<tr><td>"Someone else changed this record"</td><td>Click Reload it, then make your change again.</td></tr>
+<tr><td>Print does nothing</td><td>Allow pop-ups for this site in the browser, then press Print again.</td></tr>
+<tr><td>"Your session has ended"</td><td>Sign in again. This happens after a password reset.</td></tr></table>
+<p>For help, contact HR.</p>
+</div>
+<div data-l="bm">
+<table><tr><th>Masalah</th><th>Apa perlu dibuat</th></tr>
+<tr><td>"Nama pengguna atau kata laluan salah"</td><td>Guna bahagian e-mel sebelum @gfbfood.com, tanpa ruang. Tekan Tunjuk untuk semak. Masih salah: minta HR set semula kata laluan.</td></tr>
+<tr><td>Sudah log masuk tetapi "Waiting for access"</td><td>HR belum beri peranan. Hubungi HR.</td></tr>
+<tr><td>Halaman nampak lama atau butang baharu tiada</td><td>Tekan <b>Ctrl + Shift + R</b> (komputer) atau tarik ke bawah untuk muat semula (telefon).</td></tr>
+<tr><td>Ada menu yang tiada</td><td>Peranan anda tidak termasuk menu itu (contoh Pengguna dan Tetapan hanya untuk HR).</td></tr>
+<tr><td>Tidak boleh ubah penilaian atau kad skor</td><td>Statusnya <span class="chip p">Submitted</span> (di tangan HR) atau <span class="chip g">Approved</span>. Minta HR pulangkan atau buka semula.</td></tr>
+<tr><td>"Someone else changed this record"</td><td>Klik Reload it, kemudian buat perubahan sekali lagi.</td></tr>
+<tr><td>Butang cetak tidak berfungsi</td><td>Benarkan pop-up untuk laman ini dalam pelayar, kemudian tekan Cetak semula.</td></tr>
+<tr><td>"Your session has ended"</td><td>Log masuk semula. Ini berlaku selepas kata laluan diset semula.</td></tr></table>
+<p>Untuk bantuan, hubungi HR.</p>
+</div>
+</div>
+</details>
+
+<div class="foot">GFB Food Sdn Bhd · Staff Management · <span data-l="en">User guide updated</span><span data-l="bm">Panduan dikemas kini</span> 03/12/2026</div>
+</main>
+
+<script>
+(function () {
+  const qs = new URLSearchParams(location.search);
+  let lang = (qs.get('lang') || localStorage.getItem('gfbkpi_lang') || 'en') === 'bm' ? 'bm' : 'en';
+  let role = qs.get('role') || 'all';
+  const ROLE_TXT = {en: {all: '', HOD: 'Sections for HODs are opened first.', Admin: 'Sections for HR (Admin) are opened first.', Viewer: 'Sections for Viewers are opened first.'},
+                    bm: {all: '', HOD: 'Bahagian untuk HOD dibuka dahulu.', Admin: 'Bahagian untuk HR (Admin) dibuka dahulu.', Viewer: 'Bahagian untuk Viewer dibuka dahulu.'}};
+  const secs = [...document.querySelectorAll('details[data-roles]')];
+  function apply() {
+    document.body.className = lang;
+    document.documentElement.lang = lang === 'bm' ? 'ms' : 'en';
+    document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+    document.querySelectorAll('[data-role]').forEach(b => b.classList.toggle('on', b.dataset.role === role));
+    secs.forEach(d => {
+      const rs = d.dataset.roles.split(' ');
+      const mine = role === 'all' || rs.includes('all') || rs.includes(role);
+      d.classList.toggle('hiddenrole', !mine);
+      d.open = role !== 'all' && mine && !rs.includes('all') ? true : d.open;
+    });
+    document.getElementById('roleNoteEn').textContent = ROLE_TXT.en[role] || '';
+    document.getElementById('roleNoteBm').textContent = ROLE_TXT.bm[role] || '';
+    const u = new URL(location.href); u.searchParams.set('lang', lang); if (role !== 'all') u.searchParams.set('role', role); else u.searchParams.delete('role'); history.replaceState(null, '', u);
+  }
+  document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('gfbkpi_lang', lang); } catch (e) {} apply(); });
+  document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { role = b.dataset.role; secs.forEach(d => d.open = false); apply(); });
+  document.getElementById('openAll').onclick = () => secs.forEach(d => { if (!d.classList.contains('hiddenrole')) d.open = true; });
+  document.getElementById('closeAll').onclick = () => secs.forEach(d => d.open = false);
+  document.getElementById('printBtn').onclick = () => { secs.forEach(d => { if (!d.classList.contains('hiddenrole')) d.open = true; }); setTimeout(() => print(), 200); };
+  window.addEventListener('beforeprint', () => secs.forEach(d => { if (!d.classList.contains('hiddenrole')) d.open = true; }));
+  if (location.hash && document.querySelector(location.hash)) document.querySelector(location.hash).open = true;
+  else if (role === 'all') document.getElementById('start').open = true;
+  apply();
+})();
+</script>
+</body>
+</html>

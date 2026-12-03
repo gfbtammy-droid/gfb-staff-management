@@ -144,7 +144,7 @@ table.t th.sortable{cursor:pointer;user-select:none}table.t th.sortable:hover{co
         <button type="button" class="btn sm" id="lgShow" data-t="show">Show</button></div></label>
       <button class="btn p" style="width:100%;justify-content:center;padding:10px" id="lgBtn" data-t="signIn">Sign in</button>
     </form>
-    <div class="row small muted" style="margin-top:14px"><span class="sp"></span><a href="#" id="langLogin">Bahasa Malaysia</a></div>
+    <div class="row small muted" style="margin-top:14px"><a href="guide.html" target="_blank" rel="noopener" id="guideLogin">User guide / Panduan</a><span class="sp"></span><a href="#" id="langLogin">Bahasa Malaysia</a></div>
   </div>
 </div>
 
@@ -192,7 +192,7 @@ function downloadCSV(name, rows) {
 const BM = {
   appName:'Pengurusan Staf', loginHint:'Log masuk dengan akaun GFB anda.', email:'E-mel atau nama pengguna', password:'Kata laluan', show:'Tunjuk', signIn:'Log masuk',
   Dashboard:'Papan Pemuka', Appraisals:'Penilaian Tahunan', Scorecards:'Kad Skor Bulanan', Trend:'Trend', CAPA:'CAPA', 'Show Cause':'Tunjuk Sebab', Staff:'Staf', Settings:'Tetapan', Users:'Pengguna', 'Audit trail':'Jejak Audit', Warnings:'Rekod Amaran', 'Vaccine & Training':'Vaksin & Latihan', Training:'Latihan Kompetensi', Reports:'Laporan',
-  'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
+  'Sign out':'Log keluar', Save:'Simpan', 'Save draft':'Simpan draf', Submit:'Hantar', 'Submit to HR':'Hantar kepada HR', 'User guide':'Panduan pengguna', Approve:'Luluskan', Reopen:'Buka semula', Print:'Cetak', Delete:'Padam', Cancel:'Batal', Close:'Tutup', Back:'Kembali',
   'Export CSV':'Eksport CSV', Search:'Cari', All:'Semua', Department:'Jabatan', Year:'Tahun', Month:'Bulan', Status:'Status', Name:'Nama', Position:'Jawatan',
   'HOD score':'Skor HOD', 'Self rating':'Penilaian kendiri', 'Final score':'Skor akhir', Rating:'Penarafan', Incentive:'Insentif', Total:'Jumlah',
   'Start appraisals':'Mula penilaian', 'Start month':'Mula bulan', 'New CAPA':'CAPA baharu', 'Add staff':'Tambah staf', Records:'Rekod', Work:'Kerja', Admin:'Pentadbir',
@@ -337,7 +337,8 @@ function nav() {
   const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'Show Cause', '⚑'], ['warnings', 'Warnings', '⚠'], ['health', 'Vaccine & Training', '✚'], ['training', 'Training', '✎'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
   if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
   const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards', case: 'capa', trainingrec: 'training', portfolio: 'staff'}[cur] || cur;
-  $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
+  $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('')
+    + `<a href="guide.html?lang=${LANG}&role=${encodeURIComponent(role() === 'Pending' ? 'all' : role())}" target="_blank" rel="noopener"><span>?</span>${esc(t('User guide'))}</a>`;
   const me = S.me || {};
   $('#meBox').innerHTML = `<b>${esc(me.display_name || me.email || '')}</b>${esc(me.role || '')}${me.role === 'HOD' || me.role === 'Viewer' ? ' · ' + esc((me.depts || []).join(', ')) : ''}
     <div><button id="btnLang">${LANG === 'bm' ? 'English' : 'BM'}</button><button id="btnOut">${esc(t('Sign out'))}</button></div>`;
@@ -566,7 +567,7 @@ VIEWS.appraisal = function (id) {
   ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
   <div class="sticky-actions row">
     ${ed ? `<button class="btn p" id="aSave">${t('Save draft')}</button>` : ''}
-    ${ed && W.status === 'Draft' ? `<button class="btn" id="aSubmit">${t('Submit')} to HR</button>` : ''}
+    ${ed && W.status === 'Draft' ? `<button class="btn" id="aSubmit">${t('Submit to HR')}</button>` : ''}
     ${adm && W.status === 'Submitted' ? `<button class="btn" id="aApprove">✔ ${t('Approve')}</button><button class="btn" id="aReturn">↩ Return to HOD</button>` : ''}
     ${adm && W.status === 'Draft' ? `<button class="btn" id="aApprove">✔ ${t('Approve')}</button>` : ''}
     ${adm && W.status === 'Approved' ? `<button class="btn" id="aReopen">${t('Reopen')}</button>` : ''}
@@ -759,7 +760,7 @@ VIEWS.scorecard = function (id) {
   ${doc.data.updatedBy ? `<div class="small muted">Last saved by ${esc(doc.data.updatedBy)} on ${dmyt(doc.updated_at)}</div>` : ''}
   <div class="sticky-actions row">
     ${ed ? `<button class="btn p" id="cSave">${t('Save')}</button>` : ''}
-    ${ed && W.status === 'Draft' ? `<button class="btn" id="cSubmit">${t('Submit')}${adm ? '' : ' to HR'}</button>` : ''}
+    ${ed && W.status === 'Draft' ? `<button class="btn" id="cSubmit">${adm ? t('Submit') : t('Submit to HR')}</button>` : ''}
     ${adm && W.status !== 'Approved' ? `<button class="btn" id="cApprove">✔ ${t('Approve')}</button>` : ''}
     ${adm && W.status === 'Submitted' ? `<button class="btn" id="cReturn">↩ Return to HOD</button>` : ''}
     ${adm && W.status === 'Approved' ? `<button class="btn" id="cReopen">${t('Reopen')}</button>` : ''}
