@@ -1286,7 +1286,7 @@ VIEWS.health = function () {
   const depts = deptList().filter(d => adm || myDepts().includes(d.code));
   const stat = (k, v, s, warn) => `<div class="stat"><div class="k">${k}</div><div class="v" style="color:${v ? warn : 'inherit'}">${v}</div><div class="s">${s}</div></div>`;
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Vaccine & Training')}</h2><div class="sub">Typhoid injection (every 3 years) · Food handler training (once) · Halal awareness training (every 3 years) · F21 checklist</div></div>
-    <div class="row">${adm ? `<button class="btn p" id="hNew">+ Add person</button>` : ''}<button class="btn" id="hPrint">${t('Print')}</button><button class="btn" id="hCsv">${t('Export CSV')}</button></div></div>
+    <div class="row">${adm ? `<button class="btn p" id="hNew">+ Add person</button>` : ''}<button class="btn" id="hPrint">⎙ ${t('Print')} F21</button><button class="btn" id="hCsv">${t('Export CSV')}</button></div></div>
     <div class="grid g4" style="margin-bottom:16px">
       ${stat('Typhoid injection', c.tyExp + c.tyMiss, `${c.tyExp} expired · ${c.tyMiss} no record · <b style="color:var(--amber)">${c.tyDue}</b> due in ${H_DUE} days`, 'var(--red)')}
       ${stat('Food handler training', c.fhMiss, 'food handlers not yet attended', 'var(--red)')}
@@ -1320,15 +1320,42 @@ VIEWS.health = function () {
   const rows = list;
   $('#hCsv').onclick = () => downloadCSV('vaccine-training-register.csv', [['Name', 'Employee ID', 'Department', 'Group', 'Role', 'Food handler', 'Typhoid expiry', 'Typhoid status', 'Food handler training', 'FHT status', 'Halal awareness training', 'Halal expires', 'Halal status', 'Remarks'],
     ...rows.map(h => [h.name, h.code, deptName(h.dept), h.group, h.role, h.foodHandler ? 'Yes' : 'No', dmy(h.typhoidExp), h.ev.ty.t, dmy(h.foodHandlerDate), h.ev.fh.t, dmy(h.halalDate), dmy(h.ev.halalExp), h.ev.ha.t, h.remarks])]);
-  $('#hPrint').onclick = () => printHealth(rows);
+  $('#hPrint').onclick = () => printF21(HF.dept, false);
 };
-function printHealth(rows) {
-  const cell = (v, s) => `${dmy(v) || '-'}${s && s.k !== 'ok' && s.k !== 'na' ? `<br><b style="color:${s.k === 'due' ? '#a86a00' : '#b3261e'}">${esc(s.t)}</b>` : ''}`;
-  outputDoc(`<style>@page{size:A4 landscape}</style>` + letterhead('TYPHOID INJECTION & FOOD HANDLER TRAINING CHECKLIST', `F21 · ${HF.dept ? deptName(HF.dept) : 'All departments'} · Updated on ${dmy(todayISO())}`) +
-    `<table><tr><th class="c">BIL</th><th>NAMA</th><th>Department</th><th>EXP DATE TYPHOID INJECTION<span class="bm">(3 tahun sekali)</span></th><th>FOOD HANDLER TRAINING<span class="bm">(sekali seumur hidup)</span></th><th>HALAL AWARENESS TRAINING<span class="bm">(every 3 years)</span></th><th>REMARKS</th></tr>
-    ${rows.map((h, i) => `<tr><td class="c">${i + 1}</td><td>${esc(h.name)}</td><td>${esc(deptName(h.dept))}${h.role ? '<br><span class="bm">' + esc(h.role) + '</span>' : ''}</td><td>${h.foodHandler ? cell(h.typhoidExp, h.ev.ty) : 'Not required'}</td><td>${h.foodHandler ? cell(h.foodHandlerDate, h.ev.fh) : 'Not required'}</td><td>${h.halalReq || h.halalDate ? cell(h.halalDate, h.ev.ha) + (h.ev.halalExp ? `<span class="bm">expires ${dmy(h.ev.halalExp)}</span>` : '') : 'Not required'}</td><td>${esc(h.remarks || '')}</td></tr>`).join('')}</table>
-    <div style="font-size:10.5px;color:#555">IC / passport numbers are not printed (kept in HR file). Due = expiring within ${H_DUE} days.</div>
-    <table class="sig"><tr><td>Prepared by (HR)<br><br><br>Name / Date:</td><td>Verified by (QA)<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, 'Vaccine and training register');
+// F21 form details as on the controlled Excel template (header / footer of the printed checklist)
+const F21 = {formNo: 'F21', rev: '02', effective: '13 December 2022', company: 'GFB FOOD SDN BHD', title: 'TYPHOID INJECTION & FOOD HANDLER TRAINING CHECKLIST', prepared: 'QC Executive', approved: 'Food Safety Team Leader'};
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const longDate = iso => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return `${d} ${MONTHS_LONG[m - 1]} ${y}`; };
+const F21_DEPT = {ADMIN: 'Administration', MKT: 'Marketing', PROD: 'Production', QC: 'Quality', WH: 'Warehouse', SUP: 'Supervisors'};
+const f21Dept = h => h.group !== 'Staff' && h.group !== 'Other' && h.role ? h.role : (F21_DEPT[h.dept] || deptName(h.dept));
+function f21Rows(dept, onlyAction) {
+  return hList().filter(h => h.active !== false && (!dept || h.dept === dept)).map(h => ({...h, ev: hEval(h)}))
+    .filter(h => !onlyAction || h.ev.worst !== 'ok')
+    .sort((a, b) => f21Dept(a).localeCompare(f21Dept(b)) || (a.name || '').localeCompare(b.name || ''));
+}
+function f21Html(rows, note) {
+  const upd = rows.reduce((m, h) => { const last = ((h.history || []).slice(-1)[0] || {}).at || (h.updated_at || ''); return last > m ? last : m; }, '') || todayISO();
+  const bg = s => s.k === 'expired' || s.k === 'missing' ? 'background:#f8cbad' : s.k === 'due' ? 'background:#fff2cc' : '';
+  const cell = (show, v, s) => !show ? '<td class="c">-</td>' : `<td class="c" style="${bg(s)}">${v ? dmy(v) : '-'}</td>`;
+  return `<style>table.f21{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#000;background:#fff}
+    table.f21{border-collapse:collapse;width:100%}table.f21 td,table.f21 th{border:1px solid #000;padding:3px 5px;vertical-align:middle}
+    table.f21 thead .hd td{border:none;font-size:9.5pt;padding:0 0 6px}table.f21 thead .ttl td{border:none;text-align:center;font-weight:bold;font-size:16pt;padding:2px}
+    table.f21 thead .upd td{border:none;font-size:11pt;padding:0 0 6px}table.f21 th{background:#d9d9d9;font-weight:bold;text-align:center;font-size:10.5pt}
+    table.f21 tfoot td{border:none;font-size:9.5pt;padding-top:8px}.c{text-align:center}tr{page-break-inside:avoid}</style>
+  <table class="f21"><colgroup><col style="width:5%"><col style="width:31%"><col style="width:12%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"></colgroup>
+  <thead><tr class="hd"><td colspan="2" style="text-align:left">Form No.: ${esc(F21.formNo)}<br>Revision: ${esc(F21.rev)}</td><td colspan="3" style="text-align:center;font-weight:bold">${esc(F21.company)}</td><td colspan="2" style="text-align:right">Effective Date: ${esc(F21.effective)}</td></tr>
+  <tr class="ttl"><td colspan="7">${esc(F21.title)}</td></tr>
+  <tr class="upd"><td colspan="7">Updated on ${esc(longDate(upd))}${note ? ' · ' + esc(note) : ''}</td></tr>
+  <tr><th>BIL</th><th>NAMA</th><th>Department</th><th>NO IC / PASSPORT</th><th>EXP DATE TYPHOID INJECTION<br>(3 tahun sekali)</th><th>FOOD HANDLER TRAINING<br>(sekali seumur hidup)</th><th>HALAL AWARENESS TRAINING<br>(EVERY 3 YEARS)</th></tr></thead>
+  <tfoot><tr><td colspan="3" style="text-align:left">Prepared by: ${esc(F21.prepared)}</td><td colspan="4" style="text-align:right">Approved by: ${esc(F21.approved)}</td></tr></tfoot>
+  <tbody>${rows.map((h, i) => `<tr><td class="c">${i + 1}</td><td>${esc(h.name)}</td><td>${esc(f21Dept(h))}</td><td></td>${cell(h.foodHandler, h.typhoidExp, h.ev.ty)}${cell(h.foodHandler || h.foodHandlerDate, h.foodHandlerDate, h.ev.fh)}${cell(h.halalReq || h.halalDate, h.halalDate, h.ev.ha)}</tr>`).join('') || '<tr><td colspan="7" class="c">No records</td></tr>'}
+  <tr><td colspan="7" style="border:none;font-size:9pt;padding-top:6px"><span style="background:#f8cbad;padding:0 6px">&nbsp;</span> expired / no record &nbsp; <span style="background:#fff2cc;padding:0 6px">&nbsp;</span> expires within ${H_DUE} days &nbsp; · "-" = not required or none. IC / passport: write in from the HR file (not stored in the system, PDPA).</td></tr></tbody></table>`;
+}
+function printF21(dept, onlyAction) {
+  const rows = f21Rows(dept, onlyAction);
+  const note = [dept ? deptName(dept) : '', onlyAction ? 'items needing action only' : ''].filter(Boolean).join(' · ');
+  const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this site to print', true); return; }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(F21.formNo)} ${esc(F21.title)}</title><style>@page{size:A4 landscape;margin:10mm 10mm 12mm}body{margin:0}</style></head><body>${f21Html(rows, note)}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
 }
 function hForm(id) {
   const doc = id ? S.docs.health[id] : null; const h = doc ? clone(doc.data) : {active: true, group: 'Staff', foodHandler: true, halalReq: true, history: []};
@@ -1383,6 +1410,7 @@ const REPORTS = [
   ['sc-year', 'Scorecard – yearly incentive report', 'year'],
   ['capa', 'Show cause – monthly / yearly report', 'period'],
   ['warn', 'Staff warnings – monthly / yearly report', 'period'],
+  ['f21', 'Vaccine & Training – F21 Typhoid injection & food handler training checklist', 'none'],
   ['staff', 'Staff list', 'none']];
 let RP = {type: 'appr-summary', year: null, month: null, dept: '', status: '', from: '', to: ''};
 const inPeriod = (date, from, to) => { const m = (date || '').slice(0, 7); return m && (!from || m >= from) && (!to || m <= to); };
@@ -1462,6 +1490,11 @@ function buildReport() {
     return {title: 'STAFF WARNING REPORT', sub: `${deptLabel} · ${period}`, html, landscape: true,
       csv: [['Date', 'Employee ID', 'Staff', 'Department', 'Level', 'Reason', 'CAPA no', 'Issued by', 'Letter ref', 'Acknowledged'], ...list.map(w => [dmy(w.warnDate || w.date), w.staffCode, w.staffName, deptName(w.dept), w.decision, w.desc, w.no, w.issuedBy, w.letterRef, dmy(w.ackDate)])]};
   }
+  if (RP.type === 'f21') {
+    const rows = f21Rows(D, RP.status === 'action');
+    return {title: 'F21 ' + F21.title, sub: `${deptLabel} · ${rows.length} person(s)` + (RP.status === 'action' ? ' · needing action only' : ''), html: f21Html(rows), print: () => printF21(D, RP.status === 'action'),
+      csv: [['BIL', 'Name', 'Department', 'Typhoid expiry', 'Food handler training', 'Halal awareness training', 'Halal expires', 'Status'], ...rows.map((h, i) => [i + 1, h.name, f21Dept(h), h.foodHandler ? dmy(h.typhoidExp) : '-', dmy(h.foodHandlerDate) || '-', dmy(h.halalDate) || '-', dmy(h.ev.halalExp), [h.ev.ty, h.ev.fh, h.ev.ha].filter(x => !['ok', 'na'].includes(x.k)).map(x => x.t).join('; ')])]};
+  }
   const list = staffList().filter(x => x.active !== false && deptOK(x.dept)).sort((a, b) => (a.dept + a.name).localeCompare(b.dept + b.name));
   return {title: 'STAFF LIST', sub: `${deptLabel} · active staff ${list.length}`,
     html: `<table><tr><th>ID</th><th>Name</th><th>Position</th><th>Grade</th><th>Join date</th><th>Department</th><th>Immediate superior</th><th>Performance record</th></tr>${list.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.position)}</td><td>${esc(x.grade)}</td><td>${dmy(x.joinDate)}</td><td>${esc(deptName(x.dept))}</td><td>${esc(x.superior)}</td><td>${x.scorecard ? 'Monthly + yearly' : 'Yearly only'}</td></tr>`).join('')}</table>`,
@@ -1477,7 +1510,7 @@ VIEWS.reports = function () {
   if (!RP.from) { RP.from = thisYear + '-01'; RP.to = todayISO().slice(0, 7); }
   const kind = (REPORTS.find(r => r[0] === RP.type) || REPORTS[0])[2];
   const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
-  const statusOpts = RP.type === 'appr-forms' ? null : RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', ...CASE_STATUS, 'Overdue'] : null;
+  const statusOpts = RP.type === 'appr-forms' ? null : RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', ...CASE_STATUS, 'Overdue'] : RP.type === 'f21' ? ['', 'action'] : null;
   const r = buildReport();
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Reports')}</h2><div class="sub">Print or export monthly and yearly reports, or print a whole batch of individual forms at once</div></div></div>
   <div class="card"><div class="grid g4" style="align-items:end">
@@ -1486,7 +1519,7 @@ VIEWS.reports = function () {
     ${kind === 'month' ? `<label class="f"><span>${t('Month')}</span><input class="in" type="month" id="rMonth" value="${esc(RP.month)}"></label>` : ''}
     ${kind === 'period' ? `<label class="f"><span>From month</span><input class="in" type="month" id="rFrom" value="${esc(RP.from)}"></label><label class="f"><span>To month</span><input class="in" type="month" id="rTo" value="${esc(RP.to)}"></label>` : ''}
     <label class="f"><span>${t('Department')}</span><select class="in" id="rDept"><option value="">${t('All')}</option>${depts.map(d => `<option value="${esc(d.code)}" ${RP.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select></label>
-    ${statusOpts ? `<label class="f"><span>${t('Status')}</span><select class="in" id="rStatus">${statusOpts.map(o => `<option value="${o}" ${RP.status === o ? 'selected' : ''}>${o || t('All')}</option>`).join('')}</select></label>` : ''}
+    ${statusOpts ? `<label class="f"><span>${t('Status')}</span><select class="in" id="rStatus">${statusOpts.map(o => `<option value="${o}" ${RP.status === o ? 'selected' : ''}>${o === 'action' ? 'Needs action only' : o || t('All')}</option>`).join('')}</select></label>` : ''}
   </div>
   ${kind === 'period' ? `<div class="row small" style="margin:-4px 0 10px"><span class="muted">Quick pick:</span>${[['This month', todayISO().slice(0, 7), todayISO().slice(0, 7)], ['This year', thisYear + '-01', thisYear + '-12'], ['Last year', (thisYear - 1) + '-01', (thisYear - 1) + '-12'], ['FY ' + thisYear + ' (Jul–Jun)', (thisYear - 1) + '-07', thisYear + '-06']].map(([l, f, to]) => `<button class="btn sm" data-qp="${f}|${to}">${l}</button>`).join('')}</div>` : ''}
   <div class="row"><button class="btn p" id="rPrint">⎙ ${t('Print')}${r.batch ? ` (${r.count})` : ''}</button>${r.csv ? `<button class="btn" id="rCsv">${t('Export CSV')}</button>` : ''}<span class="small muted">${r.batch ? 'Each form prints on its own page.' : 'Tip: in the print window choose “Save as PDF” to keep a copy.'}</span></div></div>
@@ -1496,6 +1529,7 @@ VIEWS.reports = function () {
   document.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => { [RP.from, RP.to] = b.dataset.qp.split('|'); render(); });
   $('#rPrint').onclick = () => {
     const x = buildReport();
+    if (x.print) { x.print(); return; }
     if (x.batch) { if (!x.count) { toast('Nothing to print for this selection'); return; } CAPTURE = []; try { x.batch(); } finally { const pages = CAPTURE; CAPTURE = null; outputDoc((x.landscape ? '<style>@page{size:A4 landscape}</style>' : '') + pages.map((p, i) => `<div style="${i ? 'page-break-before:always' : ''}">${p}</div>`).join(''), x.title); } return; }
     outputDoc((x.landscape ? '<style>@page{size:A4 landscape}</style>' : '') + letterhead(x.title, x.sub + ' · printed ' + dmy(todayISO())) + x.html + `<table class="sig"><tr><td>Prepared by<br><br><br>Name / Date:</td><td>Checked by<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, x.title);
   };
