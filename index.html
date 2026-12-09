@@ -2464,7 +2464,7 @@ VIEWS.settings = function () {
       <div class="small muted" style="grid-column:span 3;align-self:center">${W.mileageRate ? `Mileage claims are calculated as km × RM ${fmt(W.mileageRate)}. Staff cannot type the amount.` : 'Not set: staff type the mileage amount themselves. Set the company rate here to calculate it automatically.'}</div></div></div>
       <div class="card"><div class="row"><h3 style="margin:0">Claim types</h3><span class="sp"></span><button class="btn sm" id="ccAdd">+ Row</button></div>
       <div class="tbl-wrap" style="margin-top:10px"><table class="t nosort"><thead><tr><th>Claim type (staff see this)</th><th>Acc code</th><th>Account name</th><th>Hint for staff</th><th>No receipt needed</th><th>Mileage (km)</th><th></th></tr></thead><tbody>
-      ${(W.cats || []).map((c, i) => `<tr><td><input class="in" data-b="cats.${i}.name" value="${esc(c.name)}"></td><td><input class="in" style="width:90px" data-b="cats.${i}.acc" value="${esc(c.acc)}"></td><td><input class="in" data-b="cats.${i}.accName" value="${esc(c.accName)}"></td><td><input class="in" data-b="cats.${i}.hint" value="${esc(c.hint || '')}"></td>
+      ${(W.cats || []).map((c, i) => `<tr><td><input class="in" data-b="cats.${i}.name" value="${esc(c.name)}"></td><td><input class="in" style="width:90px;${c.acc ? '' : 'border-color:#e8a53a;background:#fdf2de'}" data-b="cats.${i}.acc" value="${esc(c.acc)}" placeholder="to fill"></td><td><input class="in" data-b="cats.${i}.accName" value="${esc(c.accName)}"></td><td><input class="in" data-b="cats.${i}.hint" value="${esc(c.hint || '')}"></td>
         <td style="text-align:center"><input type="checkbox" data-b="cats.${i}.noReceipt" ${c.noReceipt ? 'checked' : ''}></td><td style="text-align:center"><input type="checkbox" data-b="cats.${i}.mileage" ${c.mileage ? 'checked' : ''}></td><td><button class="btn sm d" data-ccdel="${i}">✕</button></td></tr>`).join('')}
       </tbody></table></div><div class="small muted" style="margin-top:6px">Renaming a type does not change claims already made. To stop using a type, delete the row; old claims keep their type.</div></div>
       <div class="sticky-actions row"><button class="btn p" id="ccSave">${t('Save')}</button></div>`;
@@ -2498,7 +2498,8 @@ VIEWS.settings = function () {
     $('#ccSave').onclick = async () => {
       W.cats = (W.cats || []).map(c => ({...c, name: (c.name || '').trim(), acc: (c.acc || '').trim(), accName: (c.accName || '').trim().toUpperCase()})).filter(c => c.name);
       const names = W.cats.map(c => c.name.toLowerCase()); if (new Set(names).size !== names.length) { toast('Two claim types have the same name', true); return; }
-      if (W.cats.some(c => !c.acc)) { toast('Every claim type needs an account code', true); return; }
+      const noCode = W.cats.filter(c => !c.acc).map(c => c.name);
+      if (noCode.length && !confirm(`These claim types have no account code yet: ${noCode.join(', ')}. Claims of these types will need the code filled in by Finance. Save anyway?`)) return;
       if (W.mileageRate !== null && W.mileageRate !== undefined && !(W.mileageRate >= 0)) { toast('Mileage rate must be a number', true); return; }
       try { await save('config', 'claims', null, W, W._base); W = null; DIRTY = false; toast('Saved'); render(); } catch (e) { toast(errMsg(e), true); } };
   } else {

@@ -641,6 +641,20 @@ insert into public.docs(coll, id, data) values ('config', 'claims', jsonb_build_
     jsonb_build_object('name','Staff Refreshment','acc','909016','accName','STAFF REFRESHMENT','hint','Meals'),
     jsonb_build_object('name','Upkeep of Motor Vehicles','acc','930002','accName','UPKEEP OF MOTOR VEHICLES','hint','Company car e.g. Exora AME5151'),
     jsonb_build_object('name','Event & Promotion Expenses','acc','902005','accName','EVENT & PROMOTION EXPENSES'),
-    jsonb_build_object('name','Exhibition Expenses','acc','902005','accName','EVENT & PROMOTION EXPENSES')
+    jsonb_build_object('name','Exhibition Expenses','acc','902005','accName','EVENT & PROMOTION EXPENSES'),
+    -- from HR / Finance's own claim form (account codes to be filled in Settings)
+    jsonb_build_object('name','Upkeep - Computer Software License','acc','','accName','UPKEEP - COMPUTER SOFTWARE LICENSE','hint','Software subscriptions: Claude, ChatGPT, Canva, Microsoft, Adobe'),
+    jsonb_build_object('name','Computer & Software','acc','','accName','COMPUTER AND SOFTWARE','hint','Laptop, tablet, computer hardware'),
+    jsonb_build_object('name','Office Expenses','acc','','accName','OFFICE EXPENSES','hint','Cables, cases, small office items'),
+    jsonb_build_object('name','Printing & Stationery','acc','','accName','PRINTING & STATIONERIES','hint','Paper, printer ink / cartridge, files'),
+    jsonb_build_object('name','Advertisement','acc','','accName','ADVERTISEMENT','hint','Google, TikTok, Shopee, Lazada ads'),
+    jsonb_build_object('name','Postage & Courier','acc','','accName','POSTAGES AND COURIER','hint','Courier, postage, delivery charges'),
+    jsonb_build_object('name','Tools & Consumables','acc','','accName','TOOLS & CONSUMABLES','hint','Production or QC lab tools and consumables'),
+    jsonb_build_object('name','Staff Welfare','acc','','accName','STAFF WELFARE','hint','Staff events, lucky draw items'),
+    jsonb_build_object('name','Upkeep of Factory','acc','','accName','UPKEEP OF FACTORY','hint','Factory repairs and upkeep'),
+    jsonb_build_object('name','Gift & Donations','acc','','accName','GIFT & DONATIONS'),
+    jsonb_build_object('name','HR Expenses','acc','','accName','HR EXPENSES','hint','Recruitment, HR costs'),
+    jsonb_build_object('name','Medical Fees','acc','','accName','MEDICAL FEES','hint','First aid, staff medical'),
+    jsonb_build_object('name','Office Equipment & Furniture','acc','','accName','OFFICE EQUIPMENT / FURNITURE & FITTINGS','hint','Fixed asset: Finance to confirm')
   )))
 on conflict (coll, id) do nothing;

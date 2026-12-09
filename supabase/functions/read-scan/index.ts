@@ -94,7 +94,13 @@ Rules:
 - Copy numbers exactly as printed. The total is the final amount paid. Never add up items yourself if a total is printed.
 - Dates: Malaysian receipts are day first (DD/MM/YYYY). Return YYYY-MM-DD. If the day and month could be swapped, say so in "unclear".
 - Never guess a value that is not on the receipt: use null and add a note to "unclear".
-- Pick the claim type only from the list given. Petrol station fuel = petrol; Grab / taxi / flight / hotel = travelling; Touch 'n Go, toll or parking = parking and toll; food for the team = staff refreshment; milk, ice, syrup or props for demo, sampling or roadshow = event and promotion or studio consumables.`;
+- Pick the claim type only from the list given, following GFB's own practice:
+  software or app subscriptions (Claude / Anthropic, ChatGPT / OpenAI, Canva, Microsoft 365, Adobe, Google Workspace, Zoom) = Upkeep - Computer Software License;
+  laptops, tablets, computer hardware = Computer & Software; printer ink or cartridges, paper, files = Printing & Stationery;
+  cables, cases and small office items = Office Expenses; Google / TikTok / Shopee / Lazada ads = Advertisement; courier, postage, delivery = Postage & Courier;
+  petrol station fuel = Petrol Claim; Grab / taxi / flight / hotel = Travelling Expenses; Touch 'n Go, toll or parking = Parking & Toll; food or drinks for the team = Staff Refreshment;
+  milk, ice, syrup or props for demo, sampling or roadshow = Event & Promotion Expenses or Studio Tools & Consumables; production or QC lab tools = Tools & Consumables.
+- Today's date is given below. Receipts dated today or earlier are normal; only mention the date in "unclear" if it is after today or cannot be read.`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -156,7 +162,7 @@ Deno.serve(async (req) => {
     body: JSON.stringify({
       model, max_tokens: 4000,
       tools: [tool], tool_choice: { type: "auto" },
-      messages: [{ role: "user", content: [block, { type: "text", text: prompt + `\nReply only by calling the ${toolName} tool once, with no other text.` }] }],
+      messages: [{ role: "user", content: [block, { type: "text", text: prompt + `\nToday's date (Malaysia): ${new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)}.\nReply only by calling the ${toolName} tool once, with no other text.` }] }],
     }),
   });
   const out = await ai.json().catch(() => ({}));
