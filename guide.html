@@ -93,6 +93,17 @@ details.hiddenrole{display:none}
   <div data-l="bm"><b>Pengurusan Staf</b> menyimpan penilaian tahunan, kad skor bulanan, kes tunjuk sebab, rekod amaran, rekod vaksin &amp; pengendali makanan (F21), latihan kompetensi dan portfolio staf GFB di satu tempat. HR, HOD dan Kewangan log masuk. Staf yang layak membuat tuntutan juga diberi akaun, tetapi hanya nampak tuntutan sendiri. <span id="roleNoteBm"></span><br><small>Nama dan angka dalam gambar adalah daripada salinan ujian, bukan staf sebenar.</small></div>
 </div>
 
+<!-- ============================================================ videos -->
+<details id="videos" data-roles="all">
+<summary><span data-l="en">▶ Video lessons</span><span data-l="bm">▶ Video pembelajaran</span></summary>
+<div class="body">
+<div data-l="en"><p>Short videos with voice, made from a test copy with made-up names. Tap play; on a phone you can go full screen.</p></div>
+<div data-l="bm"><p>Video pendek bersuara, dibuat daripada salinan ujian dengan nama rekaan. Tekan main; di telefon boleh skrin penuh.</p></div>
+<div id="vidGrid" class="noprint" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:10px"></div>
+<p class="printonly" style="border:0;padding:0"><span data-l="en">Video lessons are in the online guide (menu → User guide → Video lessons).</span><span data-l="bm">Video pembelajaran ada dalam panduan dalam talian (menu → User guide → Video pembelajaran).</span></p>
+</div>
+</details>
+
 <!-- ============================================================ 1 -->
 <details id="start" data-roles="all">
 <summary><span data-l="en">1. Getting started</span><span data-l="bm">1. Bermula</span></summary>
@@ -434,6 +445,7 @@ details.hiddenrole{display:none}
 <summary><span data-l="en">11. Staff claims</span><span data-l="bm">11. Tuntutan staf</span><span class="tag">Staff · Finance · HR</span></summary>
 <div class="body">
 <div data-l="en">
+  <p class="noprint">▶ <a href="#videos" onclick="document.getElementById('videos').open=true">Watch the short video</a> first.</p>
   <p>Staff who are entitled to claims submit each receipt from their phone. The app reads the receipt and fills in the form. <b>Finance</b> checks it, <b>HR (Admin)</b> approves it, then Finance pays it and records the payment. Each step shows on the staff member's phone. HODs do not see claims.</p>
   <h3>For staff: make a claim</h3>
   <ol><li>Open the app on your phone and sign in (tip: add it to your home screen, see section 1). You only see <b class="ui">My claims</b>.</li>
@@ -472,6 +484,7 @@ details.hiddenrole{display:none}
   <div class="tip">Receipts are stored privately. Only the staff member, Finance and HR can open them. Reading a receipt sends the photo once to the Claude API (Anthropic); nothing is saved until the staff taps Submit.</div>
 </div>
 <div data-l="bm">
+  <p class="noprint">▶ <a href="#videos" onclick="document.getElementById('videos').open=true">Tonton video pendek ini</a> dahulu.</p>
   <p>Staf yang layak membuat tuntutan menghantar setiap resit dari telefon. Aplikasi membaca resit dan mengisi borang. <b>Kewangan</b> menyemak, <b>HR (Admin)</b> meluluskan, kemudian Kewangan membayar dan merekod bayaran. Setiap langkah dipaparkan di telefon staf. HOD tidak nampak tuntutan.</p>
   <h3>Untuk staf: buat tuntutan</h3>
   <ol><li>Buka aplikasi di telefon dan log masuk (tip: tambah ke skrin utama, lihat bahagian 1). Anda hanya nampak <b class="ui">Tuntutan saya</b>.</li>
@@ -649,6 +662,20 @@ details.hiddenrole{display:none}
   if (location.hash && document.querySelector(location.hash)) document.querySelector(location.hash).open = true;
   else if (role === 'all') document.getElementById('start').open = true;
   apply();
+})();
+
+(function () {   // video lessons from videos/videos.json, in the guide language (falls back to English)
+  const grid = document.getElementById('vidGrid'); if (!grid) return;
+  const draw = list => {
+    const lang = document.body.className === 'bm' ? 'bm' : 'en';
+    grid.innerHTML = list.map(v => { const f = v.files[lang] || v.files.en; if (!f) return '';
+      const m = Math.floor(f.secs / 60), sec = String(f.secs % 60).padStart(2, '0');
+      return `<div style="border:1px solid #e8e2f2;border-radius:14px;padding:10px;background:#fff">
+        <video controls playsinline preload="none" poster="${f.jpg}" style="width:100%;aspect-ratio:9/16;border-radius:10px;background:#000"><source src="${f.mp4}" type="video/mp4"></video>
+        <div style="font-weight:700;margin-top:8px">${v.n}. ${v.title[lang] || v.title.en}</div>
+        <div style="font-size:12.5px;color:#6b6480">${v.who[lang] || v.who.en} · ${m}:${sec}${!v.files[lang] && lang === 'bm' ? ' · suara BM akan datang (English voice)' : ''}</div></div>`; }).join('');
+  };
+  fetch('videos/videos.json', {cache: 'no-cache'}).then(r => r.json()).then(list => { draw(list); document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setTimeout(() => draw(list), 0))); }).catch(() => grid.textContent = 'Videos could not be loaded.');
 })();
 </script>
 </body>

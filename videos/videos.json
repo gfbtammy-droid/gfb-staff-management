@@ -1,0 +1,21 @@
+[
+ {
+  "key": "claims",
+  "n": 1,
+  "title": {
+   "en": "Staff claims: submit a claim from your phone",
+   "bm": "Tuntutan staf: hantar tuntutan dari telefon"
+  },
+  "who": {
+   "en": "Staff who make claims (and HODs who claim)",
+   "bm": "Staf yang membuat tuntutan (dan HOD yang menuntut)"
+  },
+  "files": {
+   "en": {
+    "mp4": "videos/v1-claims-en.mp4",
+    "jpg": "videos/v1-claims-en.jpg",
+    "secs": 102
+   }
+  }
+ }
+]
