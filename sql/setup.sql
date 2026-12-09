@@ -630,9 +630,10 @@ grant execute on function public.app_role(), public.app_depts(), public.app_staf
 insert into public.docs(coll, id, data) values ('config', 'claims', jsonb_build_object(
   'mileageRate', null,
   'cats', jsonb_build_array(
+    -- SAP B1 account codes (Finance list 09/12/2026); blank = code still to be confirmed
     jsonb_build_object('name','Parking & Toll','acc','909011','accName','PARKING AND TOLL','hint','TNG, parking'),
     jsonb_build_object('name','Petrol Claim','acc','910003','accName','PETROL'),
-    jsonb_build_object('name','Mileage Claim','acc','909019','accName','TRAVELLING','mileage',true,'noReceipt',true,'hint','From / to and km'),
+    jsonb_build_object('name','Mileage Claim','acc','909019','accName','TRAVELLING','hint','From / to and km','mileage',true,'noReceipt',true),
     jsonb_build_object('name','Travelling Expenses','acc','909019','accName','TRAVELLING','hint','Grab, flight, hotel'),
     jsonb_build_object('name','Entertainment - Existing Customer','acc','910001','accName','ENTERTAINMENT'),
     jsonb_build_object('name','Entertainment - Potential Customer','acc','910001','accName','ENTERTAINMENT'),
@@ -642,19 +643,19 @@ insert into public.docs(coll, id, data) values ('config', 'claims', jsonb_build_
     jsonb_build_object('name','Upkeep of Motor Vehicles','acc','930002','accName','UPKEEP OF MOTOR VEHICLES','hint','Company car e.g. Exora AME5151'),
     jsonb_build_object('name','Event & Promotion Expenses','acc','902005','accName','EVENT & PROMOTION EXPENSES'),
     jsonb_build_object('name','Exhibition Expenses','acc','902005','accName','EVENT & PROMOTION EXPENSES'),
-    -- from HR / Finance's own claim form (account codes to be filled in Settings)
-    jsonb_build_object('name','Upkeep - Computer Software License','acc','','accName','UPKEEP - COMPUTER SOFTWARE LICENSE','hint','Software subscriptions: Claude, ChatGPT, Canva, Microsoft, Adobe'),
+    jsonb_build_object('name','Upkeep - Computer Software License','acc','930006','accName','UPKEEP & MAINTENANCE - SOFTWARE LICENSE','hint','Software subscriptions: Claude, ChatGPT, Canva, Microsoft, Adobe'),
     jsonb_build_object('name','Computer & Software','acc','','accName','COMPUTER AND SOFTWARE','hint','Laptop, tablet, computer hardware'),
-    jsonb_build_object('name','Office Expenses','acc','','accName','OFFICE EXPENSES','hint','Cables, cases, small office items'),
-    jsonb_build_object('name','Printing & Stationery','acc','','accName','PRINTING & STATIONERIES','hint','Paper, printer ink / cartridge, files'),
+    jsonb_build_object('name','Office Expenses','acc','901011','accName','OFFICE EXPENSES','hint','Cables, cases, small office items'),
+    jsonb_build_object('name','Printing & Stationery','acc','901010','accName','PRINTING AND STATIONERY','hint','Paper, printer ink / cartridge, files'),
     jsonb_build_object('name','Advertisement','acc','','accName','ADVERTISEMENT','hint','Google, TikTok, Shopee, Lazada ads'),
-    jsonb_build_object('name','Postage & Courier','acc','','accName','POSTAGES AND COURIER','hint','Courier, postage, delivery charges'),
-    jsonb_build_object('name','Tools & Consumables','acc','','accName','TOOLS & CONSUMABLES','hint','Production or QC lab tools and consumables'),
-    jsonb_build_object('name','Staff Welfare','acc','','accName','STAFF WELFARE','hint','Staff events, lucky draw items'),
-    jsonb_build_object('name','Upkeep of Factory','acc','','accName','UPKEEP OF FACTORY','hint','Factory repairs and upkeep'),
-    jsonb_build_object('name','Gift & Donations','acc','','accName','GIFT & DONATIONS'),
+    jsonb_build_object('name','Postage & Courier','acc','910004','accName','POSTAGES AND COURIER','hint','Courier, postage, delivery charges'),
+    jsonb_build_object('name','Tools & Consumables','acc','603000','accName','TOOLS AND CONSUMABLES','hint','Production or QC lab tools and consumables'),
+    jsonb_build_object('name','Staff Welfare','acc','909017','accName','STAFF WELLFARE','hint','Staff events, lucky draw items'),
+    jsonb_build_object('name','Upkeep of Factory','acc','605009','accName','UPKEEP OF FACTORY','hint','Factory repairs and upkeep'),
+    jsonb_build_object('name','Gift & Donations','acc','907000','accName','DONATION AND GIFTS'),
     jsonb_build_object('name','HR Expenses','acc','','accName','HR EXPENSES','hint','Recruitment, HR costs'),
-    jsonb_build_object('name','Medical Fees','acc','','accName','MEDICAL FEES','hint','First aid, staff medical'),
-    jsonb_build_object('name','Office Equipment & Furniture','acc','','accName','OFFICE EQUIPMENT / FURNITURE & FITTINGS','hint','Fixed asset: Finance to confirm')
+    jsonb_build_object('name','Medical Fees','acc','909010','accName','MEDICAL EXPENSES','hint','First aid, staff medical'),
+    jsonb_build_object('name','Office Equipment & Furniture','acc','','accName','OFFICE EQUIPMENT / FURNITURE & FITTINGS','hint','Fixed asset: Finance to confirm'),
+    jsonb_build_object('name','Upkeep of Machinery','acc','605010','accName','UPKEEP OF MACHINERY','hint','Machine repairs and parts')
   )))
 on conflict (coll, id) do nothing;
