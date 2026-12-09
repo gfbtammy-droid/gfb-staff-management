@@ -2257,10 +2257,10 @@ let CLF = {st: 'todo', staff: '', dept: '', from: '', to: '', q: '', sel: new Se
 VIEWS.claims = function () {
   if (!isAdmin() && !isFinance()) { go('#/dashboard'); return; }
   const all = claimList();
-  const stOK = c => CLF.st === 'todo' ? ['Submitted', 'Checked', 'Approved'].includes(c.status) : CLF.st === 'all' ? c.status !== 'Draft' : c.status === CLF.st;
+  const stOK = c => CLF.st === 'todo' ? ['Submitted', 'Checked', 'Approved'].includes(c.status) : CLF.st === 'all' ? true : (c.status || 'Draft') === CLF.st;
   const m = c => (c.submittedAt || c.expenseDate || '').slice(0, 7);
   const list = all.filter(c => stOK(c) && (!CLF.staff || c.staffCode === CLF.staff) && (!CLF.dept || c.dept === CLF.dept) && (!CLF.from || m(c) >= CLF.from) && (!CLF.to || m(c) <= CLF.to)
-    && (!CLF.q || [c.no, c.staffName, c.category, c.merchant, c.description, c.purpose, c.payRef, c.receiptNo].join(' ').toLowerCase().includes(CLF.q.toLowerCase())))
+    && (!CLF.q || [c.no, c.staffName, c.category, c.merchant, c.description, c.purpose, c.payRef, c.receiptNo, c.status || 'Draft'].join(' ').toLowerCase().includes(CLF.q.toLowerCase())))
     .sort((a, b) => (a.submittedAt || '').localeCompare(b.submittedAt || ''));
   CLF.sel = new Set([...CLF.sel].filter(i => list.some(c => c.id === i)));
   const by = s => all.filter(c => c.status === s);
@@ -2274,8 +2274,9 @@ VIEWS.claims = function () {
       <div class="stat click" data-stf="Checked"><div class="k">To approve (HR)</div><div class="v">${by('Checked').length}</div><div class="s">${rm(sumAmt(by('Checked')))}</div></div>
       <div class="stat click" data-stf="Approved"><div class="k">To pay</div><div class="v">${by('Approved').length}</div><div class="s">${rm(sumAmt(by('Approved')))}</div></div>
       <div class="stat click" data-stf="Paid"><div class="k">Paid in ${monthName(paidM)}</div><div class="v">${rm(sumAmt(by('Paid').filter(c => (c.paidDate || '').startsWith(paidM))))}</div><div class="s">${by('Paid').filter(c => (c.paidDate || '').startsWith(paidM)).length} claim(s)</div></div></div>
+    ${(() => { const dr = all.filter(c => (c.status || 'Draft') === 'Draft'); return dr.length && CLF.st !== 'Draft' ? `<div class="info row" style="margin-bottom:12px"><span>📝 <b>${dr.length}</b> draft claim(s) saved but not submitted yet${isAdmin() ? '' : ' (made by HR)'}.</span><span class="sp"></span><button class="btn sm" id="cfDrafts">Show drafts</button></div>` : ''; })()}
     <div class="card"><div class="row" style="margin-bottom:12px">
-      <select class="in" style="width:auto" id="cfSt">${[['todo', 'To do (check / approve / pay)'], ['all', 'All (except drafts)'], ...CLAIM_ST.map(s => [s, s])].map(([v, l]) => `<option value="${v}" ${CLF.st === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="in" style="width:auto" id="cfSt">${[['todo', 'To do (check / approve / pay)'], ['all', 'All, including drafts'], ...CLAIM_ST.map(s => [s, s])].map(([v, l]) => `<option value="${v}" ${CLF.st === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select class="in" style="width:auto" id="cfStaff"><option value="">All staff</option>${staffOpts.map(([k, n]) => `<option value="${esc(k)}" ${CLF.staff === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <select class="in" style="width:auto" id="cfDept"><option value="">All departments</option>${deptList().map(d => `<option value="${esc(d.code)}" ${CLF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
       <span class="small muted">Submitted</span><input class="in" style="width:auto" type="month" id="cfFrom" value="${esc(CLF.from)}"><span class="small muted">to</span><input class="in" style="width:auto" type="month" id="cfTo" value="${esc(CLF.to)}">
@@ -2296,6 +2297,7 @@ VIEWS.claims = function () {
   set('cfSt', 'st'); set('cfStaff', 'staff'); set('cfDept', 'dept'); set('cfFrom', 'from'); set('cfTo', 'to');
   $('#cfQ').oninput = e => { CLF.q = e.target.value; clearTimeout(CLF._t); CLF._t = setTimeout(() => { render(true); const x = $('#cfQ'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 350); };
   document.querySelectorAll('[data-stf]').forEach(el => el.onclick = () => { CLF.st = el.dataset.stf; render(); });
+  if ($('#cfDrafts')) $('#cfDrafts').onclick = () => { CLF.st = 'Draft'; CLF.q = ''; render(); };
   document.querySelectorAll('[data-cid]').forEach(tr => tr.onclick = e => { if (e.target.closest('[data-nc]')) return; claimDialog(tr.dataset.cid); });
   document.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => { cb.checked ? CLF.sel.add(cb.dataset.sel) : CLF.sel.delete(cb.dataset.sel); render(true); });
   document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => openReceipt(b.dataset.rc).catch(e => toast(errMsg(e), true)));
