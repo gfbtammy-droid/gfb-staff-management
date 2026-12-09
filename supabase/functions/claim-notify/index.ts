@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
   const { data: sent } = await admin.from("audit_log").select("id").eq("action", "claim_email").eq("doc_id", id).eq("after->>key", key).limit(1);
   if (sent && sent.length) return json({ ok: true, already: true });
 
-  const { data: users } = await admin.from("app_users").select("email, display_name").eq("staff_code", c.staffCode).eq("role", "Staff").eq("active", true);
+  const { data: users } = await admin.from("app_users").select("email, display_name").eq("staff_code", c.staffCode).eq("active", true);
   const to = [...new Set((users || []).map((u: any) => String(u.email || "").trim()).filter((e: string) => e.includes("@")))];
   if (!to.length) return json({ ok: false, noRecipient: true });
 

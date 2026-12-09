@@ -20,9 +20,9 @@ drop policy if exists "claims insert" on storage.objects;
 drop policy if exists "claims delete" on storage.objects;
 create policy "claims read" on storage.objects for select to authenticated
   using (bucket_id = 'scans' and name like 'claims/%' and (public.app_role() = 'Finance'
-         or (public.app_role() = 'Staff' and name like 'claims/' || public.app_staff() || '/%')));
+         or (public.app_role() in ('Staff','HOD','Viewer') and name like 'claims/' || public.app_staff() || '/%')));
 create policy "claims insert" on storage.objects for insert to authenticated
   with check (bucket_id = 'scans' and name like 'claims/%' and (public.app_role() in ('Admin','Finance')
-         or (public.app_role() = 'Staff' and name like 'claims/' || public.app_staff() || '/%')));
+         or (public.app_role() in ('Staff','HOD','Viewer') and name like 'claims/' || public.app_staff() || '/%')));
 create policy "claims delete" on storage.objects for delete to authenticated
-  using (bucket_id = 'scans' and public.app_role() = 'Staff' and name like 'claims/' || public.app_staff() || '/%');
+  using (bucket_id = 'scans' and public.app_role() in ('Staff','HOD','Viewer') and name like 'claims/' || public.app_staff() || '/%');

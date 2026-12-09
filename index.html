@@ -353,6 +353,7 @@ function nav() {
   if (role() === 'Staff' || role() === 'Finance') return navLimited();
   const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'Show Cause', '⚑'], ['warnings', 'Warnings', '⚠'], ['health', 'Vaccine & Training', '✚'], ['training', 'Training', '✎'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
   if (isAdmin()) items.splice(items.length - 1, 0, ['claims', 'Claims', '₨']);
+  if (!isAdmin() && myStaff()) items.splice(items.length - 1, 0, ['myclaims', 'My claims', '₨']);   // HOD / Viewer linked to a staff record
   if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
   const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards', case: 'capa', trainingrec: 'training', portfolio: 'staff'}[cur] || cur;
   $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('')
@@ -1904,10 +1905,10 @@ async function readReceipt(path, cid) {
 }
 function claimDialog(id) {
   const doc = id ? S.docs.claim[id] : null;
-  const c = doc ? clone(doc.data) : {status: 'Draft', staffCode: role() === 'Staff' ? myStaff() : ''};
+  const c = doc ? clone(doc.data) : {status: 'Draft', staffCode: ['Staff', 'HOD', 'Viewer'].includes(role()) ? myStaff() : ''};
   const cid = id || newId('C');
   const st = c.status || 'Draft';
-  const R = role(), staffSide = R === 'Staff';
+  const R = role(), staffSide = R === 'Staff' || (['HOD', 'Viewer'].includes(R) && (!doc || doc.data.staffCode === myStaff()));
   const claimantEdit = (staffSide && ['Draft', 'Submitted', 'Returned'].includes(st)) || (isAdmin() && !['Paid'].includes(st));
   const finEdit = (isFinance() || isAdmin()) && ['Submitted', 'Checked'].includes(st);
   const cfg = claimCfg();
@@ -2155,7 +2156,7 @@ async function printPV(claims, withReceipts = true) {
   <tr><td colspan="2"><b>${esc(b ? bankLine(b) : 'BANK DETAILS NOT RECORDED')}</b>${b ? ` &nbsp;(${esc(b.holder)})` : ''}${x0.payMethod ? ` &nbsp;· ${esc(x0.payMethod)}` : ''}${xs.some(c => c.status !== 'Paid') ? ' &nbsp;<i>(to be paid)</i>' : ''}</td><td></td></tr>
   ${'<tr><td colspan="2"></td><td></td></tr>'.repeat(blankRows)}
   <tr><td colspan="2" style="text-align:right;font-weight:700">TOTAL</td><td class="n" style="font-weight:700;border-top:2px solid #000">${fmt(total)}</td></tr></table>
-  <table class="pv" style="border-top:0"><tr><td style="height:80px;vertical-align:top;width:33%"><b>Issued By</b><br><br><br><br>${esc(x0.paidBy || (S.me && S.me.display_name) || '')}</td><td style="vertical-align:top;width:34%"><b>Approved By</b><br><br><br><br>${esc([...new Set(xs.map(c => c.approvedBy).filter(Boolean))].join(', '))}</td><td style="vertical-align:top"><b>Received by</b><br><br><br><br>${esc(x0.staffName)}</td></tr></table>
+  <table class="pv" style="border-top:0"><tr><td style="height:80px;vertical-align:top;width:50%"><b>Issued By</b><br><br><br><br>${esc(x0.paidBy || (S.me && S.me.display_name) || '')}</td><td style="vertical-align:top;width:50%"><b>Approved By</b><br><br><br><br>${esc([...new Set(xs.map(c => c.approvedBy).filter(Boolean))].join(', '))}</td></tr></table>
   <div style="font-size:9.5px;color:#555;margin-top:6px">Claims checked by ${esc([...new Set(xs.map(c => c.checkedBy).filter(Boolean))].join(', ') || '-')}. Receipts are attached on the following page(s) and kept in GFB Staff Management.</div>`;
   if (withReceipts) {
     const parts = [];
@@ -2516,8 +2517,8 @@ VIEWS.users = async function () {
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Users')}</h2><div class="sub">Who can sign in and what they can do</div></div></div>
   <div class="row" style="margin:-4px 0 12px"><button class="btn p" id="uAdd">+ Add user</button><span class="small muted">Creates the sign-in account straight away. Give the person their email/username and password.</span></div>
   <div class="info">
-  <b>Who signs in:</b> HR, HODs, Finance, and staff who are entitled to claims. Staff logins only see their own claims; the HOD still enters self-ratings from the paper form.<br><b>Roles:</b> Admin = HR, sees and approves everything, changes settings · HOD = scores appraisals/scorecards for the ticked departments, cannot approve, never sees claims · Viewer = read only for the ticked departments (e.g. a director) · Finance = claims only: checks, pays, claim reports (no appraisals, show cause, vaccine or training) · Staff = submits and tracks own claims only (link the staff record) · Pending = no access.</div>
-  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Departments (HOD / Viewer)</th><th>Staff record (Staff role)</th><th>Active</th><th></th></tr></thead><tbody>
+  <b>Who signs in:</b> HR, HODs, Finance, and staff who are entitled to claims. Staff logins only see their own claims; the HOD still enters self-ratings from the paper form.<br><b>Roles:</b> Admin = HR, sees and approves everything, changes settings · HOD = scores appraisals/scorecards for the ticked departments, cannot approve, never sees claims · Viewer = read only for the ticked departments (e.g. a director) · Finance = claims only: checks, pays, claim reports (no appraisals, show cause, vaccine or training) · Staff = submits and tracks own claims only (link the staff record) · Pending = no access.<br><b>HOD or Viewer who also claims:</b> keep the role, choose his / her name under "Staff record (for claims)" and Save. "My claims" then appears in that login's menu (the staff record must be ticked "Entitled to claims").</div>
+  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Departments (HOD / Viewer)</th><th>Staff record (for claims)</th><th>Active</th><th></th></tr></thead><tbody>
   ${users.map((u, i) => `<tr data-u="${i}"><td>${esc(u.email)}</td><td><input class="in" name="name" value="${esc(u.display_name)}"></td>
     <td><select class="in" name="role">${['Admin', 'HOD', 'Viewer', 'Finance', 'Staff', 'Pending'].map(r => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
     <td>${codes.map(c => `<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" name="d" value="${esc(c)}" ${(u.depts || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</td>

@@ -120,7 +120,7 @@ Deno.serve(async (req) => {
   if (receipt) {
     const m = path.match(/^claims\/([A-Za-z0-9_-]+)\/[A-Za-z0-9_.-]+$/);
     if (!m) return fail("Bad file path");
-    if (role === "Staff") {
+    if (role === "Staff" || role === "HOD" || role === "Viewer") {
       const { data: me } = await asCaller.rpc("app_staff");
       if (!me || me !== m[1]) return fail("Ini bukan resit anda / This is not your receipt", 403);
     } else if (role !== "Admin" && role !== "Finance") return fail("Tiada kebenaran / Not allowed", 403);

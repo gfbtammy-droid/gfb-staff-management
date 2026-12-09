@@ -126,6 +126,8 @@ create policy docs_read on public.docs for select to authenticated
         and (coll in ('config','dept') or dept = any(public.app_depts())))
     -- Finance: claims and the claim settings only (no appraisals, show cause, vaccine or training)
     or (public.app_role() = 'Finance' and (coll in ('claim','dept','bank') or (coll = 'config' and id = 'claims')))
+    -- HOD / Viewer linked to a staff record: their own claims too
+    or (public.app_role() in ('HOD','Viewer') and coll = 'claim' and data->>'staffCode' = public.app_staff())
     -- Staff: own claims and the claim settings only
     or (public.app_role() = 'Staff' and ((coll = 'claim' and data->>'staffCode' = public.app_staff())
                                          or (coll = 'config' and id = 'claims')))
@@ -225,6 +227,7 @@ create or replace function public.claim_save(p_id text, p_data jsonb, p_base tim
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   v_role text := app_role();
+  v_side text := case when app_role() in ('Staff','HOD','Viewer') then 'Staff' else app_role() end;  -- HOD / Viewer claim as staff
   v_me   text := app_staff();
   v_who  text := (select coalesce(display_name, email) from app_users where uid = auth.uid());
   v_old docs%rowtype; v_found boolean; v_s docs%rowtype; v_row docs%rowtype;
@@ -234,7 +237,7 @@ declare
                                 'financeNote','returnReason','accCode','accName','submittedAt','log','no'];
   c_pay constant text[] := array['status','paidDate','payRef','payMethod','financeNote'];
 begin
-  if v_role not in ('Admin','Finance','Staff') then
+  if v_role not in ('Admin','Finance','Staff','HOD','Viewer') then
     raise exception 'Tiada kebenaran / You are not allowed to change claims';
   end if;
   select * into v_old from docs where coll = 'claim' and id = p_id for update;
@@ -249,7 +252,7 @@ begin
   end if;
 
   -- whose claim
-  if v_role = 'Staff' then
+  if v_side = 'Staff' then
     if v_me is null then
       raise exception 'Akaun anda belum dipautkan kepada rekod staf. Hubungi HR / Your login is not linked to a staff record. Please ask HR';
     end if;
@@ -266,7 +269,7 @@ begin
   if not found then raise exception 'Staf tidak dijumpai / Staff record not found'; end if;
 
   -- who may do what
-  if v_role = 'Staff' then
+  if v_side = 'Staff' then
     if coalesce(v_s.data->>'claims','false') <> 'true' or coalesce(v_s.data->>'active','true') = 'false' then
       raise exception 'Anda tidak layak membuat tuntutan. Hubungi HR / You are not entitled to claims. Please ask HR';
     end if;
@@ -327,14 +330,14 @@ begin
       raise exception 'Lampirkan gambar resit / Attach a photo of the receipt';
     end if;
   end if;
-  if v_role = 'Staff' and v_cat is not null and jsonb_array_length(coalesce(v_s.data->'claimCats','[]')) > 0
+  if v_side = 'Staff' and v_cat is not null and jsonb_array_length(coalesce(v_s.data->'claimCats','[]')) > 0
      and not (v_s.data->'claimCats' ? (v_cat->>'name')) then
     raise exception 'Anda tidak layak untuk jenis tuntutan ini / You are not entitled to this claim type: %', v_cat->>'name';
   end if;
   if coalesce(v_d->>'receipt','') <> '' and v_d->>'receipt' not like 'claims/' || v_code || '/%' then
     raise exception 'Fail resit tidak sah / Receipt file does not belong to this staff';
   end if;
-  if v_role = 'Staff' or coalesce(v_d->>'accCode','') = '' then
+  if v_side = 'Staff' or coalesce(v_d->>'accCode','') = '' then
     v_d := v_d || jsonb_build_object('accCode', v_cat->>'acc', 'accName', v_cat->>'accName');
   end if;
   if v_ns = 'Paid' and coalesce(v_d->>'paidDate','') !~ '^\d{4}-\d{2}-\d{2}$' then
@@ -524,7 +527,7 @@ end $$;
 create or replace function public.delete_doc(p_coll text, p_id text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if p_coll = 'claim' and app_role() = 'Staff' then
+  if p_coll = 'claim' and app_role() in ('Staff','HOD','Viewer') then
     -- staff may withdraw their own claim until Finance starts checking it
     if not exists (select 1 from docs where coll = 'claim' and id = p_id and data->>'staffCode' = app_staff()
                    and coalesce(data->>'status','Draft') in ('Draft','Submitted','Returned')) then
