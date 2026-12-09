@@ -2048,6 +2048,7 @@ function claimDialog(id) {
       if (finEdit || (isAdmin() && st === 'Approved')) btn('clRej', 'Reject', 'd', () => ask('Reject this claim', 'Reason (the staff will see it):', v => send('Rejected', {returnReason: v}, 'Rejected')));
       if (st === 'Submitted') btn('clChk', '✔ Checked', 'p', () => send('Checked', {}, 'Marked as checked'));
       if (isAdmin() && ['Submitted', 'Checked'].includes(st)) btn('clApp', '✔ Approve', 'p', () => send('Approved', {}, 'Approved'));
+      if (st === 'Approved') btn('clPvA', '⎙ Payment voucher', '', () => printPV(claimList().filter(x => x.status === 'Approved' && x.staffCode === c.staffCode)));
       if (st === 'Approved') btn('clPay', '₨ Mark paid', 'p', () => payDialog([cid]));
       if (st === 'Paid') btn('clPv', '⎙ Payment voucher', 'p', () => printPV(claimList().filter(x => x.status === 'Paid' && x.staffCode === c.staffCode && (x.payRef || '') === (c.payRef || '') && x.paidDate === c.paidDate)));
       if (isAdmin() && ['Paid', 'Rejected', 'Approved'].includes(st)) btn('clReo', 'Reopen', '', () => { if (confirm('Reopen this claim and set it back to Submitted? Payment details stay in the history.')) send('Submitted', {paidDate: null, payRef: null, payMethod: null}, 'Reopened'); });
@@ -2132,15 +2133,15 @@ async function asDataUrl(path) {
 }
 const pvGroups = list => { const m = new Map(); list.forEach(c => { const k = c.staffCode + '|' + (c.payRef || '') + '|' + (c.paidDate || ''); (m.get(k) || m.set(k, []).get(k)).push(c); }); return [...m.values()]; };
 async function printPV(claims, withReceipts = true) {
-  const xs = claims.filter(c => c.status === 'Paid');
-  if (!xs.length) { toast('Only paid claims go on a payment voucher', true); return; }
+  const xs = claims.filter(c => c.status === 'Paid' || c.status === 'Approved');
+  if (!xs.length) { toast('Only approved or paid claims go on a payment voucher', true); return; }
   if (new Set(xs.map(c => c.staffCode)).size > 1) { toast('One payment voucher is for one staff. Select the claims of one staff only.', true); return; }
   toast('Preparing the payment voucher…');
   const x0 = xs[0], b = bankOf(x0.staffCode);
   const byAcc = [...xs.reduce((m, c) => { const k = (c.accName || c.category) + (c.accCode ? ` (${c.accCode})` : ''); m.set(k, (m.get(k) || 0) + (+c.amount || 0)); return m; }, new Map()).entries()];
   const total = sumAmt(xs);
   const refs = [...new Set(xs.map(c => c.payRef).filter(Boolean))].join(', ');
-  const date = [...new Set(xs.map(c => c.paidDate).filter(Boolean))].map(dmy).join(', ');
+  const date = [...new Set(xs.map(c => c.paidDate).filter(Boolean))].map(dmy).join(', ') || dmy(todayISO());   // not paid yet: today
   const blankRows = Math.max(0, 10 - byAcc.length);
   const B = 'border:1px solid #000;padding:5px 7px';
   let html = `<style>.pv{border-collapse:collapse;width:100%;font:12px Arial,sans-serif}.pv td{border:1px solid #000;padding:5px 7px;height:18px}.pv .n{text-align:right}.blue{color:#1f3fa8;font-weight:700}</style>
@@ -2151,10 +2152,10 @@ async function printPV(claims, withReceipts = true) {
   <table class="pv" style="border-top:0"><tr><td colspan="2" style="text-align:center;font-weight:700">Description</td><td style="width:22%;text-align:center;font-weight:700">Amount</td></tr>
   <tr><td style="width:24%"><b>Invoice number:</b></td><td>${esc(xs.map(c => c.no).join(', '))}</td><td></td></tr>
   ${byAcc.map(([k, v]) => `<tr><td colspan="2" class="blue">STAFF CLAIM - ${esc(k)}</td><td class="n blue">${fmt(v)}</td></tr>`).join('')}
-  <tr><td colspan="2"><b>${esc(b ? bankLine(b) : 'BANK DETAILS NOT RECORDED')}</b>${b ? ` &nbsp;(${esc(b.holder)})` : ''}${x0.payMethod ? ` &nbsp;· ${esc(x0.payMethod)}` : ''}</td><td></td></tr>
+  <tr><td colspan="2"><b>${esc(b ? bankLine(b) : 'BANK DETAILS NOT RECORDED')}</b>${b ? ` &nbsp;(${esc(b.holder)})` : ''}${x0.payMethod ? ` &nbsp;· ${esc(x0.payMethod)}` : ''}${xs.some(c => c.status !== 'Paid') ? ' &nbsp;<i>(to be paid)</i>' : ''}</td><td></td></tr>
   ${'<tr><td colspan="2"></td><td></td></tr>'.repeat(blankRows)}
   <tr><td colspan="2" style="text-align:right;font-weight:700">TOTAL</td><td class="n" style="font-weight:700;border-top:2px solid #000">${fmt(total)}</td></tr></table>
-  <table class="pv" style="border-top:0"><tr><td style="height:80px;vertical-align:top;width:33%"><b>Issued By</b><br><br><br><br>${esc(x0.paidBy || '')}</td><td style="vertical-align:top;width:34%"><b>Approved By</b><br><br><br><br>${esc([...new Set(xs.map(c => c.approvedBy).filter(Boolean))].join(', '))}</td><td style="vertical-align:top"><b>Received by</b><br><br><br><br>${esc(x0.staffName)}</td></tr></table>
+  <table class="pv" style="border-top:0"><tr><td style="height:80px;vertical-align:top;width:33%"><b>Issued By</b><br><br><br><br>${esc(x0.paidBy || (S.me && S.me.display_name) || '')}</td><td style="vertical-align:top;width:34%"><b>Approved By</b><br><br><br><br>${esc([...new Set(xs.map(c => c.approvedBy).filter(Boolean))].join(', '))}</td><td style="vertical-align:top"><b>Received by</b><br><br><br><br>${esc(x0.staffName)}</td></tr></table>
   <div style="font-size:9.5px;color:#555;margin-top:6px">Claims checked by ${esc([...new Set(xs.map(c => c.checkedBy).filter(Boolean))].join(', ') || '-')}. Receipts are attached on the following page(s) and kept in GFB Staff Management.</div>`;
   if (withReceipts) {
     const parts = [];
@@ -2282,7 +2283,7 @@ VIEWS.claims = function () {
         <button class="btn sm" id="cbChk" ${sel.some(c => c.status === 'Submitted') ? '' : 'disabled'}>✔ Mark checked</button>
         ${isAdmin() ? `<button class="btn sm" id="cbApp" ${sel.some(c => ['Submitted', 'Checked'].includes(c.status)) ? '' : 'disabled'}>✔ Approve</button>` : ''}
         <button class="btn sm p" id="cbPay" ${sel.some(c => c.status === 'Approved') ? '' : 'disabled'}>₨ Mark paid</button>
-        <button class="btn sm" id="cbPv" ${sel.length && sel.every(c => c.status === 'Paid') && new Set(sel.map(c => c.staffCode)).size === 1 ? '' : 'disabled'} title="Select paid claims of one staff">⎙ Payment voucher</button>
+        <button class="btn sm" id="cbPv" ${sel.length && sel.every(c => ['Approved', 'Paid'].includes(c.status)) && new Set(sel.map(c => c.staffCode)).size === 1 ? '' : 'disabled'} title="Select approved or paid claims of one staff">⎙ Payment voucher</button>
         <span class="sp"></span><button class="btn sm" id="cfZip" title="Selected claims, or the whole list if none selected">⬇ Receipts (ZIP)</button><button class="btn sm" id="cfCsv">${t('Export CSV')}</button></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th class="nosort"><input type="checkbox" id="cbAll" ${list.length && sel.length === list.length ? 'checked' : ''}></th><th>Claim no</th><th>Submitted</th><th>Staff</th><th>Dept</th><th>Type</th><th>Expense date</th><th>Paid to / details</th><th>Acc code</th><th class="n">Amount (RM)</th><th>Status</th><th>Receipt</th></tr></thead><tbody>
       ${list.map(c => `<tr class="click" data-cid="${esc(c.id)}"><td data-nc="1"><input type="checkbox" data-sel="${esc(c.id)}" ${CLF.sel.has(c.id) ? 'checked' : ''}></td><td>${esc(c.no)}</td><td>${dmy((c.submittedAt || '').slice(0, 10))}</td><td>${esc(c.staffName)}</td><td>${esc(c.dept)}</td><td>${esc(c.category)}</td><td>${dmy(c.expenseDate)}</td>
