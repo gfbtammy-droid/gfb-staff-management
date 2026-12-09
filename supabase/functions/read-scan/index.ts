@@ -155,8 +155,8 @@ Deno.serve(async (req) => {
     headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model, max_tokens: 4000,
-      tools: [tool], tool_choice: { type: "tool", name: toolName },
-      messages: [{ role: "user", content: [block, { type: "text", text: prompt }] }],
+      tools: [tool], tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: [block, { type: "text", text: prompt + `\nReply only by calling the ${toolName} tool once, with no other text.` }] }],
     }),
   });
   const out = await ai.json().catch(() => ({}));
@@ -164,8 +164,13 @@ Deno.serve(async (req) => {
     const msg = out?.error?.message || ai.statusText;
     return fail(ai.status === 401 ? "The Anthropic API key is wrong or was revoked. Check the ANTHROPIC_API_KEY secret." : "AI reading failed: " + msg, 502);
   }
-  const use = (out.content || []).find((c: { type: string }) => c.type === "tool_use");
-  if (!use) return fail("AI could not read this scan. Try a clearer scan.", 502);
+  let use = (out.content || []).find((c: { type: string; name?: string }) => c.type === "tool_use" && c.name === toolName) as { input: unknown } | undefined;
+  if (!use) {   // some models answer in text: take the JSON object from it
+    const txt = (out.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("\n");
+    const m = txt.match(/\{[\s\S]*\}/);
+    try { if (m) use = { input: JSON.parse(m[0]) }; } catch { /* not JSON */ }
+  }
+  if (!use) return fail("AI could not read this scan. Try a clearer photo or scan.", 502);
 
   // audit: record that a scan was read, not the content (the content is personal data)
   await admin.from("audit_log").insert({ uid: who.user.id, email: who.user.email, coll: receipt ? "claim" : "capa", doc_id: String(body.caseId || ""), action: receipt ? "read_receipt" : "read_scan", after: { path, model } });
