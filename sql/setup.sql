@@ -122,10 +122,10 @@ create policy docs_read on public.docs for select to authenticated
   using (
     public.app_role() = 'Admin'
     -- HOD / Viewer: own departments, never staff claims
-    or (public.app_role() in ('HOD','Viewer') and coll <> 'claim'
+    or (public.app_role() in ('HOD','Viewer') and coll not in ('claim','bank')
         and (coll in ('config','dept') or dept = any(public.app_depts())))
     -- Finance: claims and the claim settings only (no appraisals, show cause, vaccine or training)
-    or (public.app_role() = 'Finance' and (coll in ('claim','dept') or (coll = 'config' and id = 'claims')))
+    or (public.app_role() = 'Finance' and (coll in ('claim','dept','bank') or (coll = 'config' and id = 'claims')))
     -- Staff: own claims and the claim settings only
     or (public.app_role() = 'Staff' and ((coll = 'claim' and data->>'staffCode' = public.app_staff())
                                          or (coll = 'config' and id = 'claims')))
@@ -134,7 +134,8 @@ create policy docs_read on public.docs for select to authenticated
 drop policy if exists tomb_read on public.tombstones;
 create policy tomb_read on public.tombstones for select to authenticated
   using (public.app_role() in ('Admin','HOD','Viewer')
-         or (public.app_role() in ('Finance','Staff') and coll in ('claim','config','dept')));
+         or (public.app_role() = 'Finance' and coll in ('claim','config','dept','bank'))
+         or (public.app_role() = 'Staff' and coll in ('claim','config')));
 
 drop policy if exists audit_read on public.audit_log;
 create policy audit_read on public.audit_log for select to authenticated
@@ -382,6 +383,42 @@ exception
     raise exception 'Nombor tuntutan bertembung, tekan Simpan sekali lagi / Claim number clash, press Save again';
 end $$;
 
+-- ---------------------------------------------------------------- staff bank details (for paying claims)
+-- One record per staff (coll 'bank', id = staff code). Only HR (Admin) and Finance can read or change it;
+-- staff and HODs never see it. Every change is in the audit trail.
+create or replace function public.bank_save(p_id text, p_data jsonb, p_base timestamptz)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_old docs%rowtype; v_found boolean; v_s docs%rowtype; v_row docs%rowtype; v_no text; v_d jsonb;
+begin
+  if app_role() not in ('Admin','Finance') then
+    raise exception 'Hanya HR / Kewangan / Only HR or Finance can change bank details';
+  end if;
+  select * into v_s from docs where coll = 'staff' and id = coalesce(p_id,'');
+  if not found then raise exception 'Staf tidak dijumpai / Staff record not found'; end if;
+  select * into v_old from docs where coll = 'bank' and id = p_id for update;
+  v_found := found;
+  if v_found and p_base is not null and date_trunc('milliseconds', v_old.updated_at) <> date_trunc('milliseconds', p_base) then
+    raise exception 'CONFLICT: Rekod ini telah diubah oleh orang lain. Muat semula dan cuba lagi / Someone else changed this record. Reload and try again';
+  end if;
+  v_no := regexp_replace(coalesce(p_data->>'accountNo',''), '[\s-]', '', 'g');
+  if coalesce(trim(p_data->>'bankName'),'') = '' then raise exception 'Masukkan nama bank / Enter the bank name'; end if;
+  if v_no !~ '^\d{6,20}$' then raise exception 'No. akaun mesti 6 hingga 20 digit / Account number must be 6 to 20 digits'; end if;
+  if coalesce(trim(p_data->>'holder'),'') = '' then raise exception 'Masukkan nama pemegang akaun / Enter the account holder name'; end if;
+  v_d := jsonb_build_object('staffCode', p_id, 'staffName', v_s.data->>'name', 'bankName', upper(trim(p_data->>'bankName')),
+           'accountNo', v_no, 'holder', upper(trim(p_data->>'holder')), 'note', coalesce(p_data->>'note',''),
+           'updatedBy', (select coalesce(display_name,email) from app_users where uid = auth.uid()));
+  if v_found then
+    update docs set dept = v_s.dept, data = v_d, seq = nextval('docs_seq'), updated_at = clock_timestamp(), updated_by = auth.uid()
+     where coll = 'bank' and id = p_id returning * into v_row;
+  else
+    insert into docs(coll, id, dept, data, updated_at, updated_by)
+    values ('bank', p_id, v_s.dept, v_d, clock_timestamp(), auth.uid()) returning * into v_row;
+    delete from tombstones where coll = 'bank' and id = p_id;
+  end if;
+  return jsonb_build_object('coll',v_row.coll,'id',v_row.id,'dept',v_row.dept,'data',v_row.data,'seq',v_row.seq,'updated_at',v_row.updated_at);
+end $$;
+
 create or replace function public.save_doc(p_coll text, p_id text, p_dept text, p_data jsonb,
                                            p_base timestamptz default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -394,6 +431,7 @@ declare
   v_dept text := p_dept;
 begin
   if p_coll = 'claim' then return public.claim_save(p_id, p_data, p_base); end if;
+  if p_coll = 'bank' then return public.bank_save(p_id, p_data, p_base); end if;
   if v_role not in ('Admin','HOD') then
     raise exception 'Tiada kebenaran menyimpan / You are not allowed to save records';
   end if;
@@ -508,7 +546,7 @@ begin
   if app_role() <> 'Admin' then raise exception 'Hanya Admin / Admin only'; end if;
   perform set_config('app.skip_audit','on', true);
   for r in select * from jsonb_array_elements(p_rows) loop
-    if r->>'coll' not in ('staff','appraisal','scorecard','capa','dept','config','health','training','claim') then
+    if r->>'coll' not in ('staff','appraisal','scorecard','capa','dept','config','health','training','claim','bank') then
       raise exception 'Unknown record type %', r->>'coll';
     end if;
     if p_overwrite then
@@ -577,7 +615,7 @@ revoke execute on function public.save_doc(text,text,text,jsonb,timestamptz), pu
 grant execute on function public.save_doc(text,text,text,jsonb,timestamptz), public.delete_doc(text,text),
   public.import_docs(jsonb,boolean), public.set_user(uuid,text,text[],text,boolean,text),
   public.log_access(text,text), public.get_changes(bigint), public.app_role(), public.app_depts(), public.app_staff() to authenticated;
-revoke execute on function public.claim_save(text,jsonb,timestamptz) from public, anon, authenticated;
+revoke execute on function public.claim_save(text,jsonb,timestamptz), public.bank_save(text,jsonb,timestamptz) from public, anon, authenticated;
 
 -- trigger functions are never called directly
 revoke execute on function public.on_auth_user_created(), public.docs_audit() from public, anon, authenticated;

@@ -221,7 +221,7 @@ function applyStaticLang() { document.querySelectorAll('[data-t]').forEach(el =>
 /* =================================================================== supabase */
 const CFG = window.GFB_CFG || {};
 const sb = supabase.createClient(CFG.url, CFG.key, {auth: {persistSession: true, autoRefreshToken: true}});
-const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}, training:{}, trainingview:{}, claim:{}}, maxSeq: 0, ready: false};
+const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}, training:{}, trainingview:{}, claim:{}, bank:{}}, maxSeq: 0, ready: false};
 let W = null;          // working copy of the open record
 let DIRTY = false;
 let SYNC_T = null;
@@ -1090,10 +1090,10 @@ function scanCard(W) {
     <div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">⬆ Upload signed form (PDF or photo)<input type="file" id="scanFile" accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label>
     <span class="small muted">Kept privately with this case; only HR can open it. Reading sends the scan once to the Claude API (Anthropic) and nothing is changed until you apply it.</span></div></div>`;
 }
-async function shrinkImage(file) {
+async function shrinkImage(file, maxPx) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
   const img = await createImageBitmap(file).catch(() => null); if (!img) return file;
-  const max = 2400, k = Math.min(1, max / Math.max(img.width, img.height));
+  const max = maxPx || 2400, k = Math.min(1, max / Math.max(img.width, img.height));
   if (k === 1 && file.size < 3 * 1024 * 1024) return file;
   const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -1888,7 +1888,7 @@ VIEWS.myclaims = function () {
 /* ---------- one claim: create / edit / review (all roles) */
 async function uploadReceipt(file, code, cid) {
   if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(file.type)) throw new Error(L('Use a photo (JPG / PNG) or PDF. iPhone: Settings > Camera > Formats > Most Compatible.', 'Guna gambar (JPG / PNG) atau PDF. iPhone: Settings > Camera > Formats > Most Compatible.'));
-  const small = await shrinkImage(file);
+  const small = await shrinkImage(file, 1800);
   if (small.size > 20 * 1024 * 1024) throw new Error(L('The file is larger than 20 MB.', 'Fail lebih besar daripada 20 MB.'));
   const ext = small.type === 'application/pdf' ? 'pdf' : small.type === 'image/png' ? 'png' : small.type === 'image/webp' ? 'webp' : 'jpg';
   const path = `claims/${code}/${cid}-${Date.now()}.${ext}`;
@@ -1942,6 +1942,7 @@ function claimDialog(id) {
     ${!staffSide ? `<div class="grid g2"><label class="f"><span>Account code</span><input class="in" id="clAcc" value="${esc(c.accCode || '')}" ${finEdit ? '' : 'disabled'}></label><label class="f"><span>Account name</span><input class="in" id="clAccN" value="${esc(c.accName || '')}" ${finEdit ? '' : 'disabled'}></label></div>
       <label class="f"><span>Finance note (staff can see it)</span><input class="in" id="clFin" value="${esc(c.financeNote || '')}" ${finEdit || (st === 'Approved' && (isFinance() || isAdmin())) ? '' : 'disabled'}></label>`
       : (c.financeNote ? `<div class="info">${L('Note from Finance', 'Nota daripada Kewangan')}: ${esc(c.financeNote)}</div>` : '')}
+    ${!staffSide && doc ? `<div class="small" style="margin:-4px 0 10px"><b>Pay to:</b> ${bankOf(c.staffCode) ? `${esc(bankLine(bankOf(c.staffCode)))} (${esc(bankOf(c.staffCode).holder)})` : '<span class="chip c-Returned">bank details missing</span> add them in 🏦 Staff bank details'}</div>` : ''}
     ${c.aiNotes && c.aiNotes.length && !staffSide ? `<div class="note small">AI reading notes: ${esc(c.aiNotes.join('; '))}</div>` : ''}
     ${log ? `<details style="margin:6px 0 10px"><summary class="small">${L('History', 'Sejarah')}</summary>${log}</details>` : ''}
     <div id="clErr" class="err hide"></div>
@@ -2048,6 +2049,7 @@ function claimDialog(id) {
       if (st === 'Submitted') btn('clChk', '✔ Checked', 'p', () => send('Checked', {}, 'Marked as checked'));
       if (isAdmin() && ['Submitted', 'Checked'].includes(st)) btn('clApp', '✔ Approve', 'p', () => send('Approved', {}, 'Approved'));
       if (st === 'Approved') btn('clPay', '₨ Mark paid', 'p', () => payDialog([cid]));
+      if (st === 'Paid') btn('clPv', '⎙ Payment voucher', 'p', () => printPV(claimList().filter(x => x.status === 'Paid' && x.staffCode === c.staffCode && (x.payRef || '') === (c.payRef || '') && x.paidDate === c.paidDate)));
       if (isAdmin() && ['Paid', 'Rejected', 'Approved'].includes(st)) btn('clReo', 'Reopen', '', () => { if (confirm('Reopen this claim and set it back to Submitted? Payment details stay in the history.')) send('Submitted', {paidDate: null, payRef: null, payMethod: null}, 'Reopened'); });
     }
     q('#clBtns').innerHTML = B.map(([idn, label, cls]) => idn === 'sp' ? '<span class="sp"></span>' : `<button class="btn ${cls}" id="${idn}">${esc(label)}</button>`).join('');
@@ -2073,6 +2075,149 @@ async function notifyClaim(id) {
   });
 }
 
+/* ---------- staff bank details (HR / Finance only) */
+const MY_BANKS = ['MAYBANK', 'CIMB', 'PUBLIC BANK', 'RHB', 'HONG LEONG BANK', 'AMBANK', 'BANK ISLAM', 'BANK RAKYAT', 'BSN', 'AFFIN BANK', 'ALLIANCE BANK', 'OCBC', 'UOB', 'HSBC', 'STANDARD CHARTERED', 'AGROBANK', 'BANK MUAMALAT', 'MBSB BANK', 'GX BANK'];
+const bankOf = code => ((S.docs.bank || {})[code] || {}).data || null;
+const bankLine = b => b ? `${b.bankName} - ${b.accountNo}` : '';
+function bankStaff() {   // who can be paid: Admin sees claims-entitled staff; Finance sees everyone with a claim or bank record
+  const m = new Map();
+  if (isAdmin()) claimStaffOpts().forEach(s => m.set(s.code, s.name));
+  claimList().forEach(c => m.set(c.staffCode, c.staffName));
+  Object.values(S.docs.bank || {}).forEach(d => m.set(d.id, d.data.staffName));
+  return [...m.entries()].map(([code, name]) => ({code, name})).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+}
+function bankDialog() {
+  const list = bankStaff();
+  modal(`<h3>Staff bank details <small class="muted">· for paying claims · HR and Finance only</small></h3>
+    <div class="info small">Copy from HR Infotech / payroll records. Staff cannot see or change this. Every change is kept in the audit trail.</div>
+    <div class="tbl-wrap" style="max-height:55vh"><table class="t nosort"><thead><tr><th>Staff</th><th>Bank</th><th>Account no.</th><th>Account holder</th><th></th></tr></thead><tbody>
+    ${list.map(s => { const b = bankOf(s.code); return `<tr><td>${esc(s.name)}<div class="small muted">${esc(s.code)}</div></td><td>${esc(b ? b.bankName : '')}</td><td>${esc(b ? b.accountNo : '')}</td><td>${b ? esc(b.holder) : '<span class="chip c-Returned">missing</span>'}</td><td><button class="btn sm" data-bk="${esc(s.code)}">${b ? 'Edit' : '+ Add'}</button></td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No staff yet. Tick "Entitled to claims" on the staff record first.</td></tr>'}
+    </tbody></table></div>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="bkClose">${t('Close')}</button></div>`, box => {
+    box.querySelector('#bkClose').onclick = closeModal;
+    box.querySelectorAll('[data-bk]').forEach(bt => bt.onclick = () => bankForm(bt.dataset.bk, list.find(x => x.code === bt.dataset.bk).name, bankDialog));
+  });
+}
+function bankForm(code, name, back) {
+  const doc = (S.docs.bank || {})[code]; const b = doc ? doc.data : {};
+  modal(`<h3>Bank details · ${esc(name)}</h3>
+    <div class="grid g2"><label class="f"><span>Bank *</span><input class="in" id="bfBank" list="bfBanks" value="${esc(b.bankName || '')}" style="text-transform:uppercase"><datalist id="bfBanks">${MY_BANKS.map(x => `<option value="${x}">`).join('')}</datalist></label>
+    <label class="f"><span>Account no. * (digits only)</span><input class="in" id="bfNo" inputmode="numeric" autocomplete="off" value="${esc(b.accountNo || '')}"></label></div>
+    <label class="f"><span>Account holder name * (as in the bank)</span><input class="in" id="bfHolder" style="text-transform:uppercase" value="${esc(b.holder || name)}"></label>
+    <label class="f"><span>Note (optional)</span><input class="in" id="bfNote" value="${esc(b.note || '')}" placeholder="e.g. checked against HR Infotech 09/12/2026"></label>
+    ${doc ? `<div class="small muted">Last changed by ${esc(b.updatedBy || '')} on ${dmyt(doc.updated_at)}</div>` : ''}
+    <div id="bfErr" class="err hide"></div>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="bfC">${t('Cancel')}</button><button class="btn p" id="bfS">${t('Save')}</button></div>`, box => {
+    const q = s => box.querySelector(s);
+    q('#bfC').onclick = () => back ? back() : closeModal();
+    q('#bfS').onclick = async () => {
+      const o = {bankName: q('#bfBank').value.trim(), accountNo: q('#bfNo').value.replace(/[\s-]/g, ''), holder: q('#bfHolder').value.trim(), note: q('#bfNote').value.trim()};
+      const e = q('#bfErr'); e.classList.add('hide');
+      if (!o.bankName || !/^\d{6,20}$/.test(o.accountNo) || !o.holder) { e.textContent = 'Enter the bank, an account number of 6 to 20 digits and the holder name.'; e.classList.remove('hide'); return; }
+      if (b.accountNo && b.accountNo !== o.accountNo && !confirm(`Change ${name}'s account number from ${b.accountNo} to ${o.accountNo}? Please make sure this was confirmed with the staff in person or in writing.`)) return;
+      q('#bfS').disabled = true;
+      try { await save('bank', code, null, o, doc ? doc.updated_at : null); toast('Bank details saved'); back ? back() : closeModal(); render(true); }
+      catch (er) { e.textContent = errMsg(er); e.classList.remove('hide'); q('#bfS').disabled = false; }
+    };
+  });
+}
+
+/* ---------- payment voucher (GFB PV layout) */
+const GFB_CO = {name: 'GFB FOOD SDN BHD', reg: '(1242094-U)', addr: 'NO. 26, JALAN SPRING 34/31, SEKSYEN 34,<br>40470 SHAH ALAM, SELANGOR, MALAYSIA.', web: 'www.gfbfood.com.my', email: 'sales@gfbfood.com', tel: '03-5525 8889', sst: 'B16-1808-22000415'};
+async function asDataUrl(path) {
+  const {data, error} = await sb.storage.from('scans').createSignedUrl(path, 300);
+  if (error || !data) return null;
+  const blob = await fetch(data.signedUrl).then(r => r.ok ? r.blob() : null).catch(() => null); if (!blob) return null;
+  return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(blob); });
+}
+const pvGroups = list => { const m = new Map(); list.forEach(c => { const k = c.staffCode + '|' + (c.payRef || '') + '|' + (c.paidDate || ''); (m.get(k) || m.set(k, []).get(k)).push(c); }); return [...m.values()]; };
+async function printPV(claims, withReceipts = true) {
+  const xs = claims.filter(c => c.status === 'Paid');
+  if (!xs.length) { toast('Only paid claims go on a payment voucher', true); return; }
+  if (new Set(xs.map(c => c.staffCode)).size > 1) { toast('One payment voucher is for one staff. Select the claims of one staff only.', true); return; }
+  toast('Preparing the payment voucher…');
+  const x0 = xs[0], b = bankOf(x0.staffCode);
+  const byAcc = [...xs.reduce((m, c) => { const k = (c.accName || c.category) + (c.accCode ? ` (${c.accCode})` : ''); m.set(k, (m.get(k) || 0) + (+c.amount || 0)); return m; }, new Map()).entries()];
+  const total = sumAmt(xs);
+  const refs = [...new Set(xs.map(c => c.payRef).filter(Boolean))].join(', ');
+  const date = [...new Set(xs.map(c => c.paidDate).filter(Boolean))].map(dmy).join(', ');
+  const blankRows = Math.max(0, 10 - byAcc.length);
+  const B = 'border:1px solid #000;padding:5px 7px';
+  let html = `<style>.pv{border-collapse:collapse;width:100%;font:12px Arial,sans-serif}.pv td{border:1px solid #000;padding:5px 7px;height:18px}.pv .n{text-align:right}.blue{color:#1f3fa8;font-weight:700}</style>
+  <table class="pv" style="margin:0"><tr><td style="width:32%;border-right:0;vertical-align:top"><div style="font-size:21px;font-weight:800;text-decoration:underline">PAYMENT VOUCHER</div></td>
+    <td style="border-left:0;border-right:0;text-align:left;font-size:9.5px;line-height:1.35"><b style="font-size:14px;color:#5a3f8c">${GFB_CO.name}</b> <span style="font-size:8px">${GFB_CO.reg}</span><br>${GFB_CO.addr}<br>${GFB_CO.web} &nbsp;Email : ${GFB_CO.email}<br>Tel / Fax : ${GFB_CO.tel}<br>SALES TAX REG NO. ${GFB_CO.sst}</td>
+    <td style="width:22%;border-left:0;vertical-align:bottom"><b>No:</b> <span class="blue">${esc(refs)}</span></td></tr>
+  <tr><td style="border-right:0"><b>Remarks:</b></td><td class="blue" style="border-left:0">${esc(x0.staffName)} · STAFF CLAIM</td><td><b>Date :</b> <span class="blue">${esc(date)}</span></td></tr></table>
+  <table class="pv" style="border-top:0"><tr><td colspan="2" style="text-align:center;font-weight:700">Description</td><td style="width:22%;text-align:center;font-weight:700">Amount</td></tr>
+  <tr><td style="width:24%"><b>Invoice number:</b></td><td>${esc(xs.map(c => c.no).join(', '))}</td><td></td></tr>
+  ${byAcc.map(([k, v]) => `<tr><td colspan="2" class="blue">STAFF CLAIM - ${esc(k)}</td><td class="n blue">${fmt(v)}</td></tr>`).join('')}
+  <tr><td colspan="2"><b>${esc(b ? bankLine(b) : 'BANK DETAILS NOT RECORDED')}</b>${b ? ` &nbsp;(${esc(b.holder)})` : ''}${x0.payMethod ? ` &nbsp;· ${esc(x0.payMethod)}` : ''}</td><td></td></tr>
+  ${'<tr><td colspan="2"></td><td></td></tr>'.repeat(blankRows)}
+  <tr><td colspan="2" style="text-align:right;font-weight:700">TOTAL</td><td class="n" style="font-weight:700;border-top:2px solid #000">${fmt(total)}</td></tr></table>
+  <table class="pv" style="border-top:0"><tr><td style="height:80px;vertical-align:top;width:33%"><b>Issued By</b><br><br><br><br>${esc(x0.paidBy || '')}</td><td style="vertical-align:top;width:34%"><b>Approved By</b><br><br><br><br>${esc([...new Set(xs.map(c => c.approvedBy).filter(Boolean))].join(', '))}</td><td style="vertical-align:top"><b>Received by</b><br><br><br><br>${esc(x0.staffName)}</td></tr></table>
+  <div style="font-size:9.5px;color:#555;margin-top:6px">Claims checked by ${esc([...new Set(xs.map(c => c.checkedBy).filter(Boolean))].join(', ') || '-')}. Receipts are attached on the following page(s) and kept in GFB Staff Management.</div>`;
+  if (withReceipts) {
+    const parts = [];
+    for (const c of xs) {
+      const head = `<div style="font:12px Arial;margin-bottom:6px"><b>${esc(c.no)}</b> · ${dmy(c.expenseDate)} · ${esc(c.category)} · <b>${rm(c.amount)}</b> · ${esc(claimWhat(c))}${c.km ? ` · ${esc(c.km)} km` : ''}<br><span style="color:#555">Purpose: ${esc(c.purpose || '')}</span></div>`;
+      if (!c.receipt) { parts.push(head + '<div style="color:#555;font:12px Arial">No receipt (mileage claim).</div>'); continue; }
+      if (/\.pdf$/i.test(c.receipt)) { parts.push(head + '<div style="color:#555;font:12px Arial">PDF receipt: open it from the claim in GFB Staff Management.</div>'); continue; }
+      const img = await asDataUrl(c.receipt);
+      parts.push(head + (img ? `<img src="${img}" style="max-width:100%;max-height:235mm;border:1px solid #ccc">` : '<div style="color:#c0405a;font:12px Arial">Receipt could not be loaded.</div>'));
+    }
+    html += parts.map(p => `<div style="page-break-before:always">${p}</div>`).join('');
+  }
+  outputDoc(html, 'PV ' + (refs || x0.staffName));
+}
+function pvButtons(list) {   // after paying: one voucher per staff / payment ref
+  const groups = pvGroups(list.filter(c => c.status === 'Paid'));
+  if (!groups.length) return;
+  modal(`<h3>Payment voucher</h3><p class="small muted">One voucher per staff, with the receipts attached. In the print window choose a printer or "Save as PDF".</p>
+    ${groups.map((g, i) => `<div class="row" style="margin-bottom:8px"><span>${esc(g[0].staffName)} · ${esc(g[0].payRef || 'no ref')} · ${rm(sumAmt(g))}${bankOf(g[0].staffCode) ? '' : ' · <span class="chip c-Returned">bank details missing</span>'}</span><span class="sp"></span><button class="btn sm p" data-pv="${i}">⎙ Payment voucher</button></div>`).join('')}
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="pvC">${t('Close')}</button></div>`, box => {
+    box.querySelector('#pvC').onclick = closeModal;
+    box.querySelectorAll('[data-pv]').forEach(bt => bt.onclick = () => printPV(groups[+bt.dataset.pv]));
+  });
+}
+
+/* ---------- receipts as a ZIP (backup / send to auditor) */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(files) {   // files: [{name, data: Uint8Array}] stored without compression (photos are already compressed)
+  const enc = new TextEncoder(); const chunks = []; const central = []; let off = 0;
+  const d = new Date(); const dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true);
+    h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+    chunks.push(new Uint8Array(h.buffer), nm, f.data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, dt, true); c.setUint16(14, dd, true);
+    c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), nm); off += 30 + nm.length + sz;
+  }
+  const cdSize = central.reduce((a, x) => a + x.length, 0);
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+  return new Blob([...chunks, ...central, new Uint8Array(e.buffer)], {type: 'application/zip'});
+}
+async function downloadReceipts(list, label) {
+  const xs = list.filter(c => c.receipt);
+  if (!xs.length) { toast('No receipts in this selection', true); return; }
+  if (!confirm(`Download ${xs.length} receipt(s) as one ZIP file? Receipts contain personal data: keep the file in the Finance / HR folder only.`)) return;
+  toast(`Downloading ${xs.length} receipt(s)…`);
+  const files = [], fails = [], safe = s => String(s || '').replace(/[^\w.-]+/g, '_').slice(0, 40);
+  for (const c of xs) {
+    try {
+      const {data, error} = await sb.storage.from('scans').createSignedUrl(c.receipt, 300); if (error || !data) throw error || new Error('no link');
+      const buf = await fetch(data.signedUrl).then(r => { if (!r.ok) throw new Error(r.statusText); return r.arrayBuffer(); });
+      files.push({name: `${safe(c.no)}_${safe(c.staffName)}_RM${(+c.amount || 0).toFixed(2)}.${(c.receipt.split('.').pop() || 'jpg').toLowerCase()}`, data: new Uint8Array(buf)});
+    } catch (e) { fails.push(c.no); }
+  }
+  const csv = claimCsv(xs).map(r => r.map(csvCell).join(',')).join('\r\n');
+  files.push({name: 'claims-index.csv', data: new TextEncoder().encode('﻿' + csv)});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files)); a.download = `gfb-claim-receipts-${label || todayISO()}.zip`; a.click();
+  toast(`${files.length - 1} receipt(s) downloaded` + (fails.length ? ` · could not load: ${fails.join(', ')}` : ''), !!fails.length);
+}
+
 /* ---------- payment (one or many approved claims) */
 function payDialog(ids) {
   const list = ids.map(i => ({id: i, ...S.docs.claim[i].data})).filter(c => c.status === 'Approved');
@@ -2080,6 +2225,7 @@ function payDialog(ids) {
   const staffN = [...new Set(list.map(c => c.staffName))];
   modal(`<h3>Mark paid</h3><div class="small muted">${list.length} claim(s) · ${staffN.length} staff · total <b>${rm(sumAmt(list))}</b></div>
     <div class="tbl-wrap" style="margin:10px 0;max-height:200px"><table class="t nosort"><tbody>${list.map(c => `<tr><td>${esc(c.no)}</td><td>${esc(c.staffName)}</td><td>${esc(c.category)}</td><td class="n">${rm(c.amount)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="small" style="margin-bottom:8px"><b>Pay to:</b> ${staffN.map(n => { const c = list.find(x => x.staffName === n); const b = bankOf(c.staffCode); return `${esc(n)}: ${b ? `<b>${esc(bankLine(b))}</b> (${esc(b.holder)})` : '<span class="chip c-Returned">bank details missing</span>'}`; }).join('<br>')}</div>
     <div class="grid g3"><label class="f"><span>Payment date *</span><input class="in" type="date" id="pyD" value="${todayISO()}"></label>
     <label class="f"><span>Paid by</span><select class="in" id="pyM">${PAY_METHODS.map(m => `<option>${m}</option>`).join('')}</select></label>
     <label class="f"><span>Payment / voucher ref (e.g. PS 7001)</span><input class="in" id="pyR"></label></div>
@@ -2099,6 +2245,7 @@ function payDialog(ids) {
       }
       closeModal(); CLF.sel = new Set(); render(true);
       toast(`${ok} claim(s) marked paid` + (fails.length ? ` · ${fails.length} failed` : ''), !!fails.length); if (fails.length) alert(fails.join('\n'));
+      if (ok) pvButtons(list.map(c => ({id: c.id, ...S.docs.claim[c.id].data})));
     };
   });
 }
@@ -2119,7 +2266,7 @@ VIEWS.claims = function () {
   const paidM = todayISO().slice(0, 7);
   const sel = list.filter(c => CLF.sel.has(c.id));
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Claims')}</h2><div class="sub">Staff submit receipts from their phone. Finance checks and pays; HR (Admin) approves.</div></div>
-    <div class="row">${isAdmin() ? `<button class="btn" id="clNew">+ Claim for a staff</button>` : ''}<button class="btn" id="clRep">⎙ Reports</button></div></div>
+    <div class="row">${isAdmin() ? `<button class="btn" id="clNew">+ Claim for a staff</button>` : ''}<button class="btn" id="clBank">🏦 Staff bank details</button><button class="btn" id="clRep">⎙ Reports</button></div></div>
     <div class="grid g4" style="margin-bottom:14px">
       <div class="stat click" data-stf="Submitted"><div class="k">To check</div><div class="v">${by('Submitted').length}</div><div class="s">${rm(sumAmt(by('Submitted')))}</div></div>
       <div class="stat click" data-stf="Checked"><div class="k">To approve (HR)</div><div class="v">${by('Checked').length}</div><div class="s">${rm(sumAmt(by('Checked')))}</div></div>
@@ -2135,7 +2282,8 @@ VIEWS.claims = function () {
         <button class="btn sm" id="cbChk" ${sel.some(c => c.status === 'Submitted') ? '' : 'disabled'}>✔ Mark checked</button>
         ${isAdmin() ? `<button class="btn sm" id="cbApp" ${sel.some(c => ['Submitted', 'Checked'].includes(c.status)) ? '' : 'disabled'}>✔ Approve</button>` : ''}
         <button class="btn sm p" id="cbPay" ${sel.some(c => c.status === 'Approved') ? '' : 'disabled'}>₨ Mark paid</button>
-        <span class="sp"></span><button class="btn sm" id="cfCsv">${t('Export CSV')}</button></div>
+        <button class="btn sm" id="cbPv" ${sel.length && sel.every(c => c.status === 'Paid') && new Set(sel.map(c => c.staffCode)).size === 1 ? '' : 'disabled'} title="Select paid claims of one staff">⎙ Payment voucher</button>
+        <span class="sp"></span><button class="btn sm" id="cfZip" title="Selected claims, or the whole list if none selected">⬇ Receipts (ZIP)</button><button class="btn sm" id="cfCsv">${t('Export CSV')}</button></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th class="nosort"><input type="checkbox" id="cbAll" ${list.length && sel.length === list.length ? 'checked' : ''}></th><th>Claim no</th><th>Submitted</th><th>Staff</th><th>Dept</th><th>Type</th><th>Expense date</th><th>Paid to / details</th><th>Acc code</th><th class="n">Amount (RM)</th><th>Status</th><th>Receipt</th></tr></thead><tbody>
       ${list.map(c => `<tr class="click" data-cid="${esc(c.id)}"><td data-nc="1"><input type="checkbox" data-sel="${esc(c.id)}" ${CLF.sel.has(c.id) ? 'checked' : ''}></td><td>${esc(c.no)}</td><td>${dmy((c.submittedAt || '').slice(0, 10))}</td><td>${esc(c.staffName)}</td><td>${esc(c.dept)}</td><td>${esc(c.category)}</td><td>${dmy(c.expenseDate)}</td>
         <td class="small">${esc(claimWhat(c))}${c.purpose ? `<div class="muted">${esc(c.purpose)}</div>` : ''}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td>
@@ -2164,6 +2312,9 @@ VIEWS.claims = function () {
   if ($('#clNew')) $('#clNew').onclick = () => claimDialog(null);
   $('#clRep').onclick = () => { RP.type = 'claim-sum'; RP.status = ''; go('#/reports'); };
   $('#cfCsv').onclick = () => downloadCSV('staff-claims.csv', claimCsv(list));
+  $('#clBank').onclick = bankDialog;
+  $('#cbPv').onclick = () => printPV(sel);
+  $('#cfZip').onclick = () => downloadReceipts(sel.length ? sel : list, (CLF.from || '') + (CLF.to ? '_' + CLF.to : '') || todayISO());
 };
 const claimCsv = list => [['Claim no', 'Submitted', 'Employee ID', 'Staff', 'Department', 'Claim type', 'Acc code', 'Acc name', 'Expense date', 'Paid to', 'Receipt no', 'Details', 'Purpose', 'From', 'To', 'Km', 'Amount (RM)', 'Status', 'Checked by', 'Approved by', 'Paid date', 'Paid by', 'Payment ref'],
   ...list.map(c => [c.no, dmy((c.submittedAt || '').slice(0, 10)), c.staffCode, c.staffName, deptName(c.dept), c.category, c.accCode, c.accName, dmy(c.expenseDate), c.merchant, c.receiptNo, c.description, c.purpose, c.from, c.to, c.km, (+c.amount || 0).toFixed(2), c.status, c.checkedBy, c.approvedBy, dmy(c.paidDate), c.payMethod, c.payRef])];
