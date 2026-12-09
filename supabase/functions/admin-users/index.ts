@@ -12,7 +12,7 @@ const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const fail = (msg: string, status = 400) => json({ error: msg }, status);
 
-const ROLES = ["Admin", "HOD", "Viewer", "Pending"];
+const ROLES = ["Admin", "HOD", "Viewer", "Finance", "Staff", "Pending"];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -45,7 +45,12 @@ Deno.serve(async (req) => {
     const name = String(body.display_name || "").trim();
     const r = ROLES.includes(String(body.role)) ? String(body.role) : "Pending";
     const depts = Array.isArray(body.depts) ? (body.depts as unknown[]).map(String).slice(0, 20) : [];
+    const staffCode = r === "Staff" ? String(body.staff_code || "").trim() : "";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("E-mel tidak sah / Invalid email");
+    if (r === "Staff") {
+      const { data: st } = await admin.from("docs").select("id").eq("coll", "staff").eq("id", staffCode).maybeSingle();
+      if (!st) return fail("Pilih rekod staf untuk akaun Staf / Choose the staff record this Staff login belongs to");
+    }
     if (password.length < 8) return fail("Kata laluan sekurang-kurangnya 8 aksara / Password must be at least 8 characters");
 
     const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
@@ -57,9 +62,9 @@ Deno.serve(async (req) => {
     const uid = created.user.id;
     // the database trigger has created the app_users row; now set role / departments / name
     const { error: upErr } = await admin.from("app_users")
-      .update({ role: r, depts, display_name: name || email.split("@")[0], active: true }).eq("uid", uid);
+      .update({ role: r, depts: ["HOD", "Viewer"].includes(r) ? depts : [], staff_code: staffCode || null, display_name: name || email.split("@")[0], active: true }).eq("uid", uid);
     if (upErr) return fail("Account created but role not set: " + upErr.message, 500);
-    await audit("create_user", { email, role: r, depts, name });
+    await audit("create_user", { email, role: r, depts, name, staff: staffCode || null });
     return json({ ok: true, uid, email });
   }
 

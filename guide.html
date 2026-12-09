@@ -77,6 +77,8 @@ details.hiddenrole{display:none}
     <button class="btn" data-role="HOD">HOD</button>
     <button class="btn" data-role="Admin"><span data-l="en">HR (Admin)</span><span data-l="bm">HR (Admin)</span></button>
     <button class="btn" data-role="Viewer">Viewer</button>
+    <button class="btn" data-role="Finance"><span data-l="en">Finance</span><span data-l="bm">Kewangan</span></button>
+    <button class="btn" data-role="Staff"><span data-l="en">Staff (claims)</span><span data-l="bm">Staf (tuntutan)</span></button>
     <span class="sp"></span>
     <button class="btn" id="openAll"><span data-l="en">Expand all</span><span data-l="bm">Buka semua</span></button>
     <button class="btn" id="closeAll"><span data-l="en">Collapse all</span><span data-l="bm">Tutup semua</span></button>
@@ -87,8 +89,8 @@ details.hiddenrole{display:none}
 <main>
 <div class="printonly"><div style="font-weight:800;color:#5a3f8c">GFB FOOD SDN BHD</div><div style="font-size:22pt;font-weight:800"><span data-l="en">Staff Management · User Guide</span><span data-l="bm">Pengurusan Staf · Panduan Pengguna</span></div><div style="font-size:10pt;color:#555">https://gfbtammy-droid.github.io/gfb-staff-management/ · 03/12/2026</div></div>
 <div class="intro">
-  <div data-l="en"><b>Staff Management</b> keeps GFB's annual appraisals, monthly scorecards, show cause cases, warnings, vaccine &amp; food handler records (F21), competency training and staff portfolios in one place. Only HR and HODs sign in; staff do not. <span id="roleNoteEn"></span><br><small>Names and numbers in the pictures come from a test copy, not real staff.</small></div>
-  <div data-l="bm"><b>Pengurusan Staf</b> menyimpan penilaian tahunan, kad skor bulanan, kes tunjuk sebab, rekod amaran, rekod vaksin &amp; pengendali makanan (F21), latihan kompetensi dan portfolio staf GFB di satu tempat. Hanya HR dan HOD yang log masuk; staf tidak log masuk. <span id="roleNoteBm"></span><br><small>Nama dan angka dalam gambar adalah daripada salinan ujian, bukan staf sebenar.</small></div>
+  <div data-l="en"><b>Staff Management</b> keeps GFB's annual appraisals, monthly scorecards, show cause cases, warnings, vaccine &amp; food handler records (F21), competency training and staff portfolios in one place. HR, HODs and Finance sign in. Staff who are entitled to claims also get a login, but they only see their own claims. <span id="roleNoteEn"></span><br><small>Names and numbers in the pictures come from a test copy, not real staff.</small></div>
+  <div data-l="bm"><b>Pengurusan Staf</b> menyimpan penilaian tahunan, kad skor bulanan, kes tunjuk sebab, rekod amaran, rekod vaksin &amp; pengendali makanan (F21), latihan kompetensi dan portfolio staf GFB di satu tempat. HR, HOD dan Kewangan log masuk. Staf yang layak membuat tuntutan juga diberi akaun, tetapi hanya nampak tuntutan sendiri. <span id="roleNoteBm"></span><br><small>Nama dan angka dalam gambar adalah daripada salinan ujian, bukan staf sebenar.</small></div>
 </div>
 
 <!-- ============================================================ 1 -->
@@ -139,6 +141,8 @@ details.hiddenrole{display:none}
 <tr><td><b>HR (Admin)</b></td><td>Everything</td><td>Approve or return appraisals and scorecards, record show cause decisions, keep the staff list, Vaccine &amp; Training register and training records, add users, change settings.</td></tr>
 <tr><td><b>HOD</b></td><td>Only the department(s) ticked for him / her</td><td>Fill in and submit appraisals and monthly scorecards. Views (cannot edit) show cause cases, staff, Vaccine &amp; Training and training records of own staff.</td></tr>
 <tr><td><b>Viewer</b></td><td>Only the ticked department(s)</td><td>Read only (for example a director).</td></tr>
+<tr><td><b>Finance</b></td><td>Staff claims only</td><td>Check claims against the receipt, return or reject, mark paid, claim reports. Never sees appraisals, show cause, vaccine or training.</td></tr>
+<tr><td><b>Staff</b></td><td>Own claims only</td><td>Submit claims from the phone with a receipt photo, follow the status until paid.</td></tr>
 <tr><td><b>Pending</b></td><td>Nothing</td><td>Waiting for HR to give a role.</td></tr></table>
 <div class="tip"><b>What a HOD does not see:</b> his / her own appraisal, any show cause about himself / herself, other HODs and supervisors, and other departments. Supervisors and HODs are appraised under <b>SUP (Supervisors)</b>, which only HR has.</div>
 </div>
@@ -147,6 +151,8 @@ details.hiddenrole{display:none}
 <tr><td><b>HR (Admin)</b></td><td>Semua</td><td>Luluskan atau pulangkan penilaian dan kad skor, rekod keputusan tunjuk sebab, jaga senarai staf, daftar Vaksin &amp; Latihan dan rekod latihan, tambah pengguna, ubah tetapan.</td></tr>
 <tr><td><b>HOD</b></td><td>Hanya jabatan yang ditanda untuknya</td><td>Isi dan hantar penilaian tahunan dan kad skor bulanan. Boleh lihat (tidak boleh ubah) kes tunjuk sebab, rekod staf, Vaksin &amp; Latihan dan latihan staf sendiri.</td></tr>
 <tr><td><b>Viewer</b></td><td>Hanya jabatan yang ditanda</td><td>Baca sahaja (contoh pengarah).</td></tr>
+<tr><td><b>Finance (Kewangan)</b></td><td>Tuntutan staf sahaja</td><td>Semak tuntutan dengan resit, pulangkan atau tolak, tanda sudah dibayar, laporan tuntutan. Tidak nampak penilaian, tunjuk sebab, vaksin atau latihan.</td></tr>
+<tr><td><b>Staff (Staf)</b></td><td>Tuntutan sendiri sahaja</td><td>Hantar tuntutan dari telefon dengan gambar resit, ikut status sehingga dibayar.</td></tr>
 <tr><td><b>Pending</b></td><td>Tiada</td><td>Menunggu HR beri peranan.</td></tr></table>
 <div class="tip"><b>Apa yang HOD tidak nampak:</b> penilaian dirinya sendiri, kes tunjuk sebab tentang dirinya, HOD dan penyelia lain, dan jabatan lain. Penyelia dan HOD dinilai di bawah <b>SUP (Penyelia)</b>, yang hanya ada pada HR.</div>
 </div>
@@ -423,9 +429,84 @@ details.hiddenrole{display:none}
 </div>
 </details>
 
-<!-- ============================================================ 11 -->
+<!-- ============================================================ 11 claims -->
+<details id="claims" data-roles="Staff Finance Admin">
+<summary><span data-l="en">11. Staff claims</span><span data-l="bm">11. Tuntutan staf</span><span class="tag">Staff · Finance · HR</span></summary>
+<div class="body">
+<div data-l="en">
+  <p>Staff who are entitled to claims submit each receipt from their phone. The app reads the receipt and fills in the form. <b>Finance</b> checks it, <b>HR (Admin)</b> approves it, then Finance pays it and records the payment. Each step shows on the staff member's phone. HODs do not see claims.</p>
+  <h3>For staff: make a claim</h3>
+  <ol><li>Open the app on your phone and sign in (tip: add it to your home screen, see section 1). You only see <b class="ui">My claims</b>.</li>
+  <li>Tap <b class="ui">📷 New claim: snap receipt</b>, then take a photo of the receipt or choose a photo / PDF.</li>
+  <li>Wait about 10 seconds. The type, date, amount, shop and receipt number fill in by themselves. A yellow box lists anything the app was not sure about.</li>
+  <li><b>Check every field against the receipt.</b> Change anything that is wrong. Dates are day first (DD/MM/YYYY).</li>
+  <li>Write the <b>Purpose</b> (what it was for, for example "Sampling at Lotus Puchong").</li>
+  <li>Tap <b class="ui">Submit claim</b>. You get a claim number (CLM-YYMM-NNN).</li></ol>
+  <figure class="phone"><img src="guide/g-claim-new.jpg" alt="New claim filled from the receipt"><figcaption>New claim after the receipt was read. Check each field, add the purpose, then submit.</figcaption></figure>
+  <ul><li><b>Mileage:</b> choose <b>Mileage Claim</b>, type From, To and the distance in km. The amount is km × the company rate and cannot be typed. No receipt is needed.</li>
+  <li><b>Foreign receipt:</b> type the RM amount you actually paid (from your card statement).</li>
+  <li><b>Save draft</b> keeps it on your phone list without sending it.</li>
+  <li>If you submit the same receipt twice (same receipt number, or same date, type and amount) the app warns you.</li></ul>
+  <h3>For staff: follow your claim</h3>
+  <p>Your list shows each claim and where it is: <b>Submitted</b> (waiting for Finance) → <b>Checked</b> (waiting for approval) → <b>Approved</b> (waiting for payment) → <b>Paid on DD/MM/YYYY</b> with the payment reference. <b>Returned</b> means Finance needs a correction: open it, read the reason, fix it and tap Submit again. You can change or withdraw a claim until Finance has checked it.</p>
+  <figure class="phone"><img src="guide/g-claims-phone.jpg" alt="My claims"><figcaption>My claims on a phone: one paid, one checked and waiting for approval.</figcaption></figure>
+  <h3>For Finance and HR</h3>
+  <ol><li>Open <b>Claims</b>. The boxes at the top show what is waiting: to check, to approve, to pay. Tap a box to list those claims.</li>
+  <li>Tap a claim to see the receipt photo and details. Finance can correct the claim type, amount or account code, and add a note the staff can see.</li>
+  <li><b class="ui">✔ Checked</b> (Finance) → <b class="ui">✔ Approve</b> (HR only) → <b class="ui">₨ Mark paid</b> (Finance or HR). <b class="ui">Return to staff</b> sends it back with a reason. <b class="ui">Reject</b> closes it with a reason.</li>
+  <li>To work on many at once, tick the claims in the list and use the buttons above it. <b>Mark paid</b> asks for the payment date, how it was paid and the payment voucher number (for example PS 7012).</li></ol>
+  <figure><img src="guide/g-claims.jpg" alt="Claims list"><figcaption>Claims list for Finance. Tick claims to check or pay them together.</figcaption></figure>
+  <figure><img src="guide/g-claim-pay.jpg" alt="Mark paid"><figcaption>Mark paid: one payment voucher per staff.</figcaption></figure>
+  <ul><li><b>Reports</b> → <b>Staff claims – monthly summary by account code</b>: totals per SAP B1 account code and per staff (like the monthly claim form master), with each staff's claims and payment reference. Choose <i>Paid in this month</i>, <i>Approved, waiting for payment</i> or <i>Submitted in this month</i>. <b>Export CSV</b> gives one line per claim with the account code.</li>
+  <li><b>Staff claims – claim form per staff</b> prints one signed claim form per staff (claimant, checked by, approved by).</li></ul>
+  <h3>For HR: set up</h3>
+  <ol><li><b>Staff</b> → open the staff → tick <b>Entitled to claims</b>. Optionally tick the claim types he / she may use (none ticked = all types).</li>
+  <li><b>Users</b> → <b class="ui">+ Add user</b> → Role <b>Staff</b> → choose the staff record → Create account. Send the sign-in message by WhatsApp. For the accounts person choose Role <b>Finance</b>.</li>
+  <li><b>Settings</b> → <b>Claim types &amp; mileage rate</b>: claim types, their SAP B1 account codes and the mileage rate (RM per km). Until a rate is set, staff type the mileage amount themselves.</li></ol>
+  <figure><img src="guide/g-claim-user.jpg" alt="Add a Staff login"><figcaption>Adding a Staff login linked to the staff record.</figcaption></figure>
+  <figure><img src="guide/g-claim-settings.jpg" alt="Claim settings"><figcaption>Claim types and account codes. The mileage rate in this picture is only an example.</figcaption></figure>
+  <div class="tip">Receipts are stored privately. Only the staff member, Finance and HR can open them. Reading a receipt sends the photo once to the Claude API (Anthropic); nothing is saved until the staff taps Submit.</div>
+</div>
+<div data-l="bm">
+  <p>Staf yang layak membuat tuntutan menghantar setiap resit dari telefon. Aplikasi membaca resit dan mengisi borang. <b>Kewangan</b> menyemak, <b>HR (Admin)</b> meluluskan, kemudian Kewangan membayar dan merekod bayaran. Setiap langkah dipaparkan di telefon staf. HOD tidak nampak tuntutan.</p>
+  <h3>Untuk staf: buat tuntutan</h3>
+  <ol><li>Buka aplikasi di telefon dan log masuk (tip: tambah ke skrin utama, lihat bahagian 1). Anda hanya nampak <b class="ui">Tuntutan saya</b>.</li>
+  <li>Tekan <b class="ui">📷 Tuntutan baru: ambil gambar resit</b>, kemudian ambil gambar resit atau pilih gambar / PDF.</li>
+  <li>Tunggu kira-kira 10 saat. Jenis, tarikh, amaun, kedai dan nombor resit diisi sendiri. Kotak kuning menyenaraikan perkara yang aplikasi tidak pasti.</li>
+  <li><b>Semak setiap ruangan dengan resit.</b> Betulkan jika salah. Tarikh ditulis hari dahulu (DD/MM/YYYY).</li>
+  <li>Tulis <b>Tujuan</b> (contoh "Sampling di Lotus Puchong").</li>
+  <li>Tekan <b class="ui">Hantar tuntutan</b>. Anda akan dapat nombor tuntutan (CLM-YYMM-NNN).</li></ol>
+  <figure class="phone"><img src="guide/g-claim-new.jpg" alt="Tuntutan baru diisi daripada resit"><figcaption>Tuntutan baru selepas resit dibaca. Semak setiap ruangan, isi tujuan, kemudian hantar.</figcaption></figure>
+  <ul><li><b>Batu (mileage):</b> pilih <b>Mileage Claim</b>, taip Dari, Ke dan jarak dalam km. Amaun = km × kadar syarikat dan tidak boleh ditaip. Tidak perlu resit.</li>
+  <li><b>Resit luar negara:</b> taip amaun RM yang sebenarnya dibayar (dari penyata kad).</li>
+  <li><b>Simpan draf</b> menyimpan tuntutan dalam senarai anda tanpa menghantarnya.</li>
+  <li>Jika anda menghantar resit yang sama dua kali (nombor resit sama, atau tarikh, jenis dan amaun sama) aplikasi akan memberi amaran.</li></ul>
+  <h3>Untuk staf: ikut status tuntutan</h3>
+  <p>Senarai anda menunjukkan status setiap tuntutan: <b>Dihantar</b> (menunggu Kewangan) → <b>Disemak</b> (menunggu kelulusan) → <b>Diluluskan</b> (menunggu bayaran) → <b>Dibayar pada DD/MM/YYYY</b> berserta rujukan bayaran. <b>Dikembalikan</b> bermaksud Kewangan perlukan pembetulan: buka, baca sebabnya, betulkan dan tekan Hantar semula. Anda boleh ubah atau tarik balik tuntutan sehingga Kewangan menyemaknya.</p>
+  <figure class="phone"><img src="guide/g-claims-phone.jpg" alt="Tuntutan saya"><figcaption>Tuntutan saya di telefon: satu sudah dibayar, satu sudah disemak dan menunggu kelulusan.</figcaption></figure>
+  <h3>Untuk Kewangan dan HR</h3>
+  <ol><li>Buka <b>Claims</b>. Kotak di atas menunjukkan apa yang menunggu: untuk disemak, diluluskan, dibayar. Tekan kotak untuk senaraikan tuntutan tersebut.</li>
+  <li>Tekan tuntutan untuk lihat gambar resit dan butiran. Kewangan boleh betulkan jenis tuntutan, amaun atau kod akaun, dan menambah nota yang staf boleh nampak.</li>
+  <li><b class="ui">✔ Checked</b> (Kewangan) → <b class="ui">✔ Approve</b> (HR sahaja) → <b class="ui">₨ Mark paid</b> (Kewangan atau HR). <b class="ui">Return to staff</b> memulangkan dengan sebab. <b class="ui">Reject</b> menolak dengan sebab.</li>
+  <li>Untuk banyak tuntutan sekali gus, tanda tuntutan dalam senarai dan guna butang di atasnya. <b>Mark paid</b> meminta tarikh bayaran, cara bayaran dan nombor baucar bayaran (contoh PS 7012).</li></ol>
+  <figure><img src="guide/g-claims.jpg" alt="Senarai tuntutan"><figcaption>Senarai tuntutan untuk Kewangan. Tanda beberapa tuntutan untuk semak atau bayar serentak.</figcaption></figure>
+  <figure><img src="guide/g-claim-pay.jpg" alt="Tanda dibayar"><figcaption>Tanda dibayar: satu baucar bayaran bagi setiap staf.</figcaption></figure>
+  <ul><li><b>Laporan</b> → <b>Staff claims – monthly summary by account code</b>: jumlah mengikut kod akaun SAP B1 dan mengikut staf (seperti master borang tuntutan bulanan), berserta tuntutan setiap staf dan rujukan bayaran. Pilih <i>Paid in this month</i>, <i>Approved, waiting for payment</i> atau <i>Submitted in this month</i>. <b>Eksport CSV</b> memberi satu baris bagi setiap tuntutan dengan kod akaun.</li>
+  <li><b>Staff claims – claim form per staff</b> mencetak satu borang tuntutan bagi setiap staf untuk ditandatangan (penuntut, disemak oleh, diluluskan oleh).</li></ul>
+  <h3>Untuk HR: tetapan</h3>
+  <ol><li><b>Staf</b> → buka rekod staf → tanda <b>Entitled to claims</b>. Jika perlu, tanda jenis tuntutan yang dibenarkan (tiada tanda = semua jenis).</li>
+  <li><b>Users</b> → <b class="ui">+ Add user</b> → Role <b>Staff</b> → pilih rekod staf → Create account. Hantar mesej log masuk melalui WhatsApp. Untuk pegawai akaun pilih Role <b>Finance</b>.</li>
+  <li><b>Tetapan</b> → <b>Claim types &amp; mileage rate</b>: jenis tuntutan, kod akaun SAP B1 dan kadar batu (RM sekm). Selagi kadar belum ditetapkan, staf menaip sendiri amaun batu.</li></ol>
+  <figure><img src="guide/g-claim-user.jpg" alt="Tambah akaun Staf"><figcaption>Menambah akaun Staf yang dipautkan kepada rekod staf.</figcaption></figure>
+  <figure><img src="guide/g-claim-settings.jpg" alt="Tetapan tuntutan"><figcaption>Jenis tuntutan dan kod akaun. Kadar batu dalam gambar ini hanya contoh.</figcaption></figure>
+  <div class="tip">Resit disimpan secara peribadi. Hanya staf itu sendiri, Kewangan dan HR boleh membukanya. Membaca resit menghantar gambar sekali kepada Claude API (Anthropic); tiada apa disimpan sehingga staf menekan Hantar.</div>
+</div>
+</div>
+</details>
+
+<!-- ============================================================ 12 -->
 <details id="reports" data-roles="all">
-<summary><span data-l="en">11. Reports and printing</span><span data-l="bm">11. Laporan dan cetakan</span></summary>
+<summary><span data-l="en">12. Reports and printing</span><span data-l="bm">12. Laporan dan cetakan</span></summary>
 <div class="body">
 <div data-l="en">
   <p><b>Reports</b> → choose the report, then year / month / period, department and status → <b class="ui">⎙ Print</b> or <b class="ui">Export CSV</b>. Reports include appraisal yearly summary and batch forms, scorecard monthly summary, batch scorecards and yearly incentive, show cause, staff warnings, the F21 checklist and the staff list. Batch printing puts each form on its own page; only approved forms are printed.</p>
@@ -442,7 +523,7 @@ details.hiddenrole{display:none}
 
 <!-- ============================================================ 12 -->
 <details id="users" data-roles="Admin">
-<summary><span data-l="en">12. HR: users and access</span><span data-l="bm">12. HR: pengguna dan akses</span><span class="tag">HR</span></summary>
+<summary><span data-l="en">13. HR: users and access</span><span data-l="bm">13. HR: pengguna dan akses</span><span class="tag">HR</span></summary>
 <div class="body">
 <div data-l="en">
   <figure><img src="guide/g-users.jpg" alt="Users"><figcaption>Users: role, departments and active.</figcaption></figure>
@@ -475,7 +556,7 @@ details.hiddenrole{display:none}
 
 <!-- ============================================================ 13 -->
 <details id="settings" data-roles="Admin">
-<summary><span data-l="en">13. HR: settings, backup and audit trail</span><span data-l="bm">13. HR: tetapan, sandaran dan jejak audit</span><span class="tag">HR</span></summary>
+<summary><span data-l="en">14. HR: settings, backup and audit trail</span><span data-l="bm">14. HR: tetapan, sandaran dan jejak audit</span><span class="tag">HR</span></summary>
 <div class="body">
 <div data-l="en">
   <ul><li><b>Departments &amp; scorecard templates</b>: KPIs (target, threshold, weight), compliance gate items, behaviour criteria, base incentive, cap, standard hours and form number for each department. Changes apply to new months.</li>
@@ -496,7 +577,7 @@ details.hiddenrole{display:none}
 
 <!-- ============================================================ 14 -->
 <details id="faq" data-roles="all">
-<summary><span data-l="en">14. Questions and problems</span><span data-l="bm">14. Soalan dan masalah</span></summary>
+<summary><span data-l="en">15. Questions and problems</span><span data-l="bm">15. Soalan dan masalah</span></summary>
 <div class="body">
 <div data-l="en">
 <table><tr><th>Problem</th><th>What to do</th></tr>
@@ -533,8 +614,8 @@ details.hiddenrole{display:none}
   const qs = new URLSearchParams(location.search);
   let lang = (qs.get('lang') || localStorage.getItem('gfbkpi_lang') || 'en') === 'bm' ? 'bm' : 'en';
   let role = qs.get('role') || 'all';
-  const ROLE_TXT = {en: {all: '', HOD: 'Sections for HODs are opened first.', Admin: 'Sections for HR (Admin) are opened first.', Viewer: 'Sections for Viewers are opened first.'},
-                    bm: {all: '', HOD: 'Bahagian untuk HOD dibuka dahulu.', Admin: 'Bahagian untuk HR (Admin) dibuka dahulu.', Viewer: 'Bahagian untuk Viewer dibuka dahulu.'}};
+  const ROLE_TXT = {en: {all: '', HOD: 'Sections for HODs are opened first.', Admin: 'Sections for HR (Admin) are opened first.', Viewer: 'Sections for Viewers are opened first.', Finance: 'The claims section for Finance is opened first.', Staff: 'The claims section is opened first.'},
+                    bm: {all: '', HOD: 'Bahagian untuk HOD dibuka dahulu.', Admin: 'Bahagian untuk HR (Admin) dibuka dahulu.', Viewer: 'Bahagian untuk Viewer dibuka dahulu.', Finance: 'Bahagian tuntutan untuk Kewangan dibuka dahulu.', Staff: 'Bahagian tuntutan dibuka dahulu.'}};
   const secs = [...document.querySelectorAll('details[data-roles]')];
   function apply() {
     document.body.className = lang;

@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GFB Staff Management</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#4a3478">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GFB Staff">
 <style>
 :root{
   --ink:#2d2540;--ink2:#6b6480;--line:#e8e2f2;--bg:#f8f6fc;--card:#fff;--brand:#6b4fa0;--brand2:#8466bd;--brandbg:#f0eaf9;--mint:#e3f5ee;--peach:#fdeee4;--sky:#e6f1fb;--lilac:#efe8fa;
@@ -116,7 +121,15 @@ table.t tfoot td{font-weight:700;background:#f7f3fd;border-top:1px solid var(--l
 .loading{padding:60px;text-align:center;color:var(--ink2)}
 .rp-prev table{border-collapse:collapse;width:100%;margin-bottom:12px;font-size:12px}.rp-prev td,.rp-prev th{border:1px solid #e3dcef;padding:4px 6px;text-align:left}.rp-prev th{background:#f3eefb}.rp-prev .n{text-align:right}.rp-prev .c{text-align:center}.rp-prev h4{margin:10px 0 6px;color:#5a3f8c}
 table.t th.sortable{cursor:pointer;user-select:none}table.t th.sortable:hover{color:var(--brand)}table.t th.sortable::after{content:' ↕';color:#c3b7da;font-size:11px}table.t th[data-sortdir=asc]::after{content:' ▲';color:var(--brand)}table.t th[data-sortdir=desc]::after{content:' ▼';color:var(--brand)}
+.c-Checked{background:#eef0ff;color:#4a55a8}.c-Paid{background:var(--greenbg);color:var(--green)}.c-Returned{background:var(--amberbg);color:var(--amber)}.c-Rejected{background:var(--redbg);color:var(--red)}
+.stat.click{cursor:pointer}.stat.click:hover{border-color:var(--brand2)}
+.btn.big{width:100%;justify-content:center;padding:14px;font-size:16px;font-weight:600}
+.mclaim{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--sh);cursor:pointer}
+.mclaim:active{background:#f8f4fe}
+.rcpt-img{display:block;max-width:100%;max-height:340px;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;margin:0 auto}
 @media (max-width:900px){
+  .mc-stats{grid-template-columns:1fr 1fr!important}
+  #modal{padding:10px 6px}
   #app{grid-template-columns:1fr}
   #side{position:fixed;left:0;top:0;bottom:0;width:240px;transform:translateX(-100%);transition:.2s;z-index:40}
   #side.open{transform:none}
@@ -208,7 +221,7 @@ function applyStaticLang() { document.querySelectorAll('[data-t]').forEach(el =>
 /* =================================================================== supabase */
 const CFG = window.GFB_CFG || {};
 const sb = supabase.createClient(CFG.url, CFG.key, {auth: {persistSession: true, autoRefreshToken: true}});
-const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}, training:{}, trainingview:{}}, maxSeq: 0, ready: false};
+const S = {me: null, docs: {staff:{}, appraisal:{}, scorecard:{}, capa:{}, dept:{}, config:{}, health:{}, training:{}, trainingview:{}, claim:{}}, maxSeq: 0, ready: false};
 let W = null;          // working copy of the open record
 let DIRTY = false;
 let SYNC_T = null;
@@ -337,7 +350,9 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('beforeunload', e => { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
 
 function nav() {
+  if (role() === 'Staff' || role() === 'Finance') return navLimited();
   const items = [['dashboard', 'Dashboard', '◉'], ['sep', 'Records'], ['appraisals', 'Appraisals', '★'], ['scorecards', 'Scorecards', '▦'], ['trend', 'Trend', '↗'], ['capa', 'Show Cause', '⚑'], ['warnings', 'Warnings', '⚠'], ['health', 'Vaccine & Training', '✚'], ['training', 'Training', '✎'], ['staff', 'Staff', '☺'], ['reports', 'Reports', '⎙']];
+  if (isAdmin()) items.splice(items.length - 1, 0, ['claims', 'Claims', '₨']);
   if (isAdmin()) items.push(['sep', 'Admin'], ['settings', 'Settings', '⚙'], ['users', 'Users', '⚿'], ['audit', 'Audit trail', '☰']);
   const cur = parseHash().v; const base = {appraisal: 'appraisals', scorecard: 'scorecards', case: 'capa', trainingrec: 'training', portfolio: 'staff'}[cur] || cur;
   $('#nav').innerHTML = items.map(([h, l, i]) => h === 'sep' ? `<div class="sep">${esc(t(l))}</div>` : `<a href="#/${h}" class="${base === h ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('')
@@ -348,12 +363,25 @@ function nav() {
   $('#btnLang').onclick = () => { LANG = LANG === 'bm' ? 'en' : 'bm'; localStorage.setItem('gfbkpi_lang', LANG); applyStaticLang(); render(); };
   $('#btnOut').onclick = signOut;
 }
+function navLimited() {   // Staff and Finance logins: claims only
+  const items = role() === 'Staff' ? [['myclaims', L('My claims', 'Tuntutan saya'), '₨']] : [['claims', 'Claims', '₨'], ['reports', 'Reports', '⎙']];
+  const cur = parseHash().v;
+  $('#nav').innerHTML = items.map(([h, l, i]) => `<a href="#/${h}" class="${cur === h ? 'on' : ''}"><span>${i}</span>${esc(l)}</a>`).join('')
+    + `<a href="guide.html?lang=${LANG}&role=${encodeURIComponent(role())}#claims" target="_blank" rel="noopener"><span>?</span>${esc(t('User guide'))}</a>`;
+  const me = S.me || {};
+  $('#meBox').innerHTML = `<b>${esc(me.display_name || me.email || '')}</b>${esc(me.role === 'Staff' ? L('Staff', 'Staf') : me.role || '')}
+    <div><button id="btnLang">${LANG === 'bm' ? 'English' : 'BM'}</button><button id="btnOut">${esc(t('Sign out'))}</button></div>`;
+  $('#btnLang').onclick = () => { LANG = LANG === 'bm' ? 'en' : 'bm'; localStorage.setItem('gfbkpi_lang', LANG); applyStaticLang(); render(); };
+  $('#btnOut').onclick = signOut;
+}
+const ROLE_VIEWS = {Staff: ['myclaims'], Finance: ['claims', 'reports']};
 function render(keep) {
   if (!S.ready) return;
   nav(); $('#side').classList.remove('open');
   const {v, arg} = parseHash();
   if (role() === 'Pending') { $('#main').innerHTML = `<div class="card"><h3>Waiting for access</h3><p>Your account (${esc(S.me ? S.me.email : '')}) is signed in but HR has not given it a role yet. Ask Tammy (HR) to open <b>Users</b> and set your role and department.</p></div>`; return; }
-  const fn = VIEWS[v] || VIEWS.dashboard;
+  const only = ROLE_VIEWS[role()];
+  const fn = only ? VIEWS[only.includes(v) ? v : only[0]] : (VIEWS[v] || VIEWS.dashboard);
   try { fn(arg); } catch (e) { console.error(e); $('#main').innerHTML = `<div class="err">Screen error: ${esc(e.message)}</div>`; }
   if (!keep) window.scrollTo(0, 0);
 }
@@ -1657,7 +1685,10 @@ const REPORTS = [
   ['capa', 'Show cause – monthly / yearly report', 'period'],
   ['warn', 'Staff warnings – monthly / yearly report', 'period'],
   ['f21', 'Vaccine & Training – F21 Typhoid injection & food handler training checklist', 'none'],
-  ['staff', 'Staff list', 'none']];
+  ['staff', 'Staff list', 'none'],
+  ['claim-sum', 'Staff claims – monthly summary by account code (Finance)', 'month'],
+  ['claim-forms', 'Staff claims – claim form per staff (batch print)', 'month']];
+const reportsFor = () => isFinance() ? REPORTS.filter(r => r[0].startsWith('claim')) : REPORTS;
 let RP = {type: 'appr-summary', year: null, month: null, dept: '', status: '', from: '', to: ''};
 const inPeriod = (date, from, to) => { const m = (date || '').slice(0, 7); return m && (!from || m >= from) && (!to || m <= to); };
 function buildReport() {
@@ -1736,6 +1767,14 @@ function buildReport() {
     return {title: 'STAFF WARNING REPORT', sub: `${deptLabel} · ${period}`, html, landscape: true,
       csv: [['Date', 'Employee ID', 'Staff', 'Department', 'Level', 'Reason', 'CAPA no', 'Issued by', 'Letter ref', 'Acknowledged'], ...list.map(w => [dmy(w.warnDate || w.date), w.staffCode, w.staffName, deptName(w.dept), w.decision, w.desc, w.no, w.issuedBy, w.letterRef, dmy(w.ackDate)])]};
   }
+  if (RP.type === 'claim-sum' || RP.type === 'claim-forms') {
+    const basis = RP.status || 'Paid'; const list = claimsFor(RP.month, basis, D); const sub = `${deptLabel} · ${claimBasisLabel(basis, RP.month)}`;
+    if (RP.type === 'claim-forms') {
+      const codes = [...new Set(list.map(c => c.staffCode))];
+      return {title: 'STAFF CLAIM FORMS', sub: sub + ` · ${codes.length} staff`, batch: () => codes.forEach(k => printClaimForm(k, list.filter(c => c.staffCode === k), (basis === 'Approved' ? 'Approved, to pay' : monthName(RP.month)) + ' · ' + list.filter(c => c.staffCode === k).length + ' claim(s)')), count: codes.length, csv: claimCsv(list)};
+    }
+    return {title: 'STAFF CLAIMS SUMMARY', sub: sub + ` · ${list.length} claim(s) · ${rm(sumAmt(list))}`, html: list.length ? claimSummaryHtml(list) : '<p>No claims for this selection.</p>', landscape: true, csv: claimCsv(list)};
+  }
   if (RP.type === 'f21') {
     const rows = f21Rows(D, RP.status === 'action');
     return {title: 'F21 ' + F21.title, sub: `${deptLabel} · ${rows.length} person(s)` + (RP.status === 'action' ? ' · needing action only' : ''), html: f21Html(rows), print: () => printF21(D, RP.status === 'action'),
@@ -1756,16 +1795,17 @@ VIEWS.reports = function () {
   if (!RP.from) { RP.from = thisYear + '-01'; RP.to = todayISO().slice(0, 7); }
   const kind = (REPORTS.find(r => r[0] === RP.type) || REPORTS[0])[2];
   const depts = deptList().filter(d => isAdmin() || myDepts().includes(d.code));
-  const statusOpts = RP.type === 'appr-forms' ? null : RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', ...CASE_STATUS, 'Overdue'] : RP.type === 'f21' ? ['', 'action'] : null;
+  if (isFinance() && !RP.type.startsWith('claim')) RP.type = 'claim-sum';
+  const statusOpts = RP.type.startsWith('claim') ? ['Paid', 'Approved', 'Submitted'] : RP.type === 'appr-forms' ? null : RP.type.startsWith('appr') ? ['', 'Draft', 'Submitted', 'Approved'] : RP.type === 'capa' ? ['', ...CASE_STATUS, 'Overdue'] : RP.type === 'f21' ? ['', 'action'] : null;
   const r = buildReport();
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Reports')}</h2><div class="sub">Print or export monthly and yearly reports, or print a whole batch of individual forms at once</div></div></div>
   <div class="card"><div class="grid g4" style="align-items:end">
-    <label class="f" style="grid-column:span 2"><span>Report</span><select class="in" id="rType">${REPORTS.map(([k, l]) => `<option value="${k}" ${RP.type === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <label class="f" style="grid-column:span 2"><span>Report</span><select class="in" id="rType">${reportsFor().map(([k, l]) => `<option value="${k}" ${RP.type === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     ${kind === 'year' ? `<label class="f"><span>${t('Year')}</span><select class="in" id="rYear">${years.map(y => `<option ${+RP.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>` : ''}
     ${kind === 'month' ? `<label class="f"><span>${t('Month')}</span><input class="in" type="month" id="rMonth" value="${esc(RP.month)}"></label>` : ''}
     ${kind === 'period' ? `<label class="f"><span>From month</span><input class="in" type="month" id="rFrom" value="${esc(RP.from)}"></label><label class="f"><span>To month</span><input class="in" type="month" id="rTo" value="${esc(RP.to)}"></label>` : ''}
     <label class="f"><span>${t('Department')}</span><select class="in" id="rDept"><option value="">${t('All')}</option>${depts.map(d => `<option value="${esc(d.code)}" ${RP.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select></label>
-    ${statusOpts ? `<label class="f"><span>${t('Status')}</span><select class="in" id="rStatus">${statusOpts.map(o => `<option value="${o}" ${RP.status === o ? 'selected' : ''}>${o === 'action' ? 'Needs action only' : o || t('All')}</option>`).join('')}</select></label>` : ''}
+    ${statusOpts ? `<label class="f"><span>${t('Status')}</span><select class="in" id="rStatus">${statusOpts.map(o => `<option value="${o}" ${RP.status === o ? 'selected' : ''}>${o === 'action' ? 'Needs action only' : RP.type.startsWith('claim') ? {Paid: 'Paid in this month', Approved: 'Approved, waiting for payment (any month)', Submitted: 'Submitted in this month'}[o] : o || t('All')}</option>`).join('')}</select></label>` : ''}
   </div>
   ${kind === 'period' ? `<div class="row small" style="margin:-4px 0 10px"><span class="muted">Quick pick:</span>${[['This month', todayISO().slice(0, 7), todayISO().slice(0, 7)], ['This year', thisYear + '-01', thisYear + '-12'], ['Last year', (thisYear - 1) + '-01', (thisYear - 1) + '-12'], ['FY ' + thisYear + ' (Jul–Jun)', (thisYear - 1) + '-07', thisYear + '-06']].map(([l, f, to]) => `<button class="btn sm" data-qp="${f}|${to}">${l}</button>`).join('')}</div>` : ''}
   <div class="row"><button class="btn p" id="rPrint">⎙ ${t('Print')}${r.batch ? ` (${r.count})` : ''}</button>${r.csv ? `<button class="btn" id="rCsv">${t('Export CSV')}</button>` : ''}<span class="small muted">${r.batch ? 'Each form prints on its own page.' : 'Tip: in the print window choose “Save as PDF” to keep a copy.'}</span></div></div>
@@ -1782,6 +1822,376 @@ VIEWS.reports = function () {
   const c = $('#rCsv'); if (c) c.onclick = () => { const x = buildReport(); downloadCSV(x.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv', x.csv); };
 };
 
+/* =================================================================== staff claims */
+// One record per receipt. Staff submit from their phone; Finance checks and pays; Admin (HR) approves.
+// Who may do what is decided by the database (claim_save); the screens only show the matching buttons.
+const CLAIM_ST = ['Draft', 'Submitted', 'Checked', 'Approved', 'Paid', 'Returned', 'Rejected'];
+const PAY_METHODS = ['Bank transfer', 'With salary (payroll)', 'Cash', 'Cheque'];
+const L = (en, bm) => LANG === 'bm' ? bm : en;
+const claimCfg = () => (S.docs.config.claims || {}).data || {cats: []};
+const claimCat = name => (claimCfg().cats || []).find(c => c.name === name);
+const claimList = () => Object.entries(S.docs.claim || {}).map(([id, d]) => ({id, dept: d.dept, updated_at: d.updated_at, ...d.data}));
+const myStaff = () => (S.me && S.me.staff_code) || '';
+const isFinance = () => role() === 'Finance';
+const claimStaffOpts = () => staffList().filter(s => s.claims && s.active !== false);
+const sumAmt = list => list.reduce((a, c) => a + (+c.amount || 0), 0);
+const claimMonth = c => c.status === 'Paid' ? (c.paidDate || '').slice(0, 7) : (c.submittedAt || c.expenseDate || '').slice(0, 7);
+function claimStatusText(c) {
+  const d = s => dmy((s || '').slice(0, 10));
+  switch (c.status) {
+    case 'Submitted': return L(`Submitted ${d(c.submittedAt)}, waiting for Finance to check`, `Dihantar ${d(c.submittedAt)}, menunggu semakan Kewangan`);
+    case 'Checked': return L(`Checked by Finance ${d(c.checkedAt)}, waiting for approval`, `Disemak oleh Kewangan ${d(c.checkedAt)}, menunggu kelulusan`);
+    case 'Approved': return L(`Approved ${d(c.approvedAt)}, waiting for payment`, `Diluluskan ${d(c.approvedAt)}, menunggu bayaran`);
+    case 'Paid': return L('Paid on ', 'Dibayar pada ') + dmy(c.paidDate) + (c.payMethod ? ' · ' + c.payMethod : '') + (c.payRef ? ' · ' + c.payRef : '');
+    case 'Returned': return L('Returned to you: ', 'Dikembalikan kepada anda: ') + (c.returnReason || '');
+    case 'Rejected': return L('Rejected: ', 'Ditolak: ') + (c.returnReason || '');
+    default: return L('Draft, not sent yet', 'Draf, belum dihantar');
+  }
+}
+const claimChip = s => `<span class="chip c-${esc(s || 'Draft')}">${esc(L(s || 'Draft', {Draft: 'Draf', Submitted: 'Dihantar', Checked: 'Disemak', Approved: 'Diluluskan', Paid: 'Dibayar', Returned: 'Dikembalikan', Rejected: 'Ditolak'}[s || 'Draft']))}</span>`;
+const claimWhat = c => [c.merchant, c.description].filter(Boolean).join(' · ') || (c.from || c.to ? `${c.from || ''} → ${c.to || ''}` : '');
+async function openReceipt(path, imgEl) {
+  const {data, error} = await sb.storage.from('scans').createSignedUrl(path, 300);
+  if (error || !data) throw error || new Error('Cannot open the receipt');
+  if (imgEl) { imgEl.src = data.signedUrl; return; }
+  const w = window.open(data.signedUrl, '_blank'); if (!w) location.href = data.signedUrl;
+}
+
+/* ---------- staff: my claims (phone first) */
+let MCF = {year: String(new Date().getFullYear())};
+VIEWS.myclaims = function () {
+  const all = claimList().sort((a, b) => (b.submittedAt || b.expenseDate || '').localeCompare(a.submittedAt || a.expenseDate || ''));
+  const years = [...new Set([String(new Date().getFullYear()), ...all.map(c => (c.expenseDate || c.submittedAt || '').slice(0, 4)).filter(Boolean)])].sort().reverse();
+  const list = all.filter(c => !MCF.year || (c.expenseDate || c.submittedAt || '').startsWith(MCF.year) || ['Draft', 'Returned'].includes(c.status));
+  const st = s => all.filter(c => s.includes(c.status));
+  const me = S.me || {};
+  $('#main').innerHTML = `<div class="ph"><div><h2>${L('My claims', 'Tuntutan saya')}</h2><div class="sub">${esc(me.display_name || '')} · ${esc(myStaff())}</div></div></div>
+    ${myStaff() ? '' : `<div class="err">${L('Your login is not linked to your staff record yet. Please ask HR.', 'Akaun anda belum dipautkan kepada rekod staf. Sila hubungi HR.')}</div>`}
+    <button class="btn p big" id="mcNew">📷 ${L('New claim: snap receipt', 'Tuntutan baru: ambil gambar resit')}</button>
+    <div class="grid g4 mc-stats" style="margin:14px 0">
+      <div class="stat"><div class="k">${L('Need your action', 'Perlu tindakan anda')}</div><div class="v">${st(['Draft', 'Returned']).length}</div><div class="s">${L('drafts and returned', 'draf dan dikembalikan')}</div></div>
+      <div class="stat"><div class="k">${L('In process', 'Dalam proses')}</div><div class="v">${rm(sumAmt(st(['Submitted', 'Checked'])))}</div><div class="s">${st(['Submitted', 'Checked']).length} ${L('claim(s)', 'tuntutan')}</div></div>
+      <div class="stat"><div class="k">${L('Approved, to be paid', 'Diluluskan, belum dibayar')}</div><div class="v">${rm(sumAmt(st(['Approved'])))}</div><div class="s">${st(['Approved']).length} ${L('claim(s)', 'tuntutan')}</div></div>
+      <div class="stat"><div class="k">${L('Paid in', 'Dibayar pada')} ${esc(MCF.year || L('all years', 'semua tahun'))}</div><div class="v">${rm(sumAmt(st(['Paid']).filter(c => !MCF.year || (c.paidDate || '').startsWith(MCF.year))))}</div><div class="s">&nbsp;</div></div></div>
+    <div class="row" style="margin-bottom:10px"><select class="in" style="width:auto" id="mcY">${years.map(y => `<option ${MCF.year === y ? 'selected' : ''}>${y}</option>`).join('')}<option value="" ${!MCF.year ? 'selected' : ''}>${L('All years', 'Semua tahun')}</option></select><span class="sp"></span><span class="small muted">${list.length} ${L('claim(s)', 'tuntutan')}</span></div>
+    ${list.length ? list.map(c => `<div class="mclaim" data-cl="${esc(c.id)}">
+      <div class="row"><b>${esc(c.category || L('(no type yet)', '(belum pilih jenis)'))}</b><span class="sp"></span><b>${rm(+c.amount || 0)}</b></div>
+      <div class="small muted">${dmy(c.expenseDate)}${claimWhat(c) ? ' · ' + esc(claimWhat(c)) : ''}</div>
+      <div class="row" style="margin-top:6px">${claimChip(c.status)}<span class="small ${c.status === 'Returned' || c.status === 'Rejected' ? 'b' : 'muted'}">${esc(claimStatusText(c))}</span></div>
+      <div class="small muted" style="margin-top:2px">${esc(c.no || '')}</div></div>`).join('')
+      : `<div class="card muted">${L('No claims yet. Tap the button above, take a photo of the receipt and the form fills itself.', 'Tiada tuntutan lagi. Tekan butang di atas, ambil gambar resit dan borang akan diisi sendiri.')}</div>`}`;
+  $('#mcNew').onclick = () => claimDialog(null);
+  $('#mcY').onchange = e => { MCF.year = e.target.value; render(); };
+  document.querySelectorAll('[data-cl]').forEach(el => el.onclick = () => claimDialog(el.dataset.cl));
+};
+
+/* ---------- one claim: create / edit / review (all roles) */
+async function uploadReceipt(file, code, cid) {
+  if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(file.type)) throw new Error(L('Use a photo (JPG / PNG) or PDF. iPhone: Settings > Camera > Formats > Most Compatible.', 'Guna gambar (JPG / PNG) atau PDF. iPhone: Settings > Camera > Formats > Most Compatible.'));
+  const small = await shrinkImage(file);
+  if (small.size > 20 * 1024 * 1024) throw new Error(L('The file is larger than 20 MB.', 'Fail lebih besar daripada 20 MB.'));
+  const ext = small.type === 'application/pdf' ? 'pdf' : small.type === 'image/png' ? 'png' : small.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = `claims/${code}/${cid}-${Date.now()}.${ext}`;
+  const {error} = await sb.storage.from('scans').upload(path, small, {contentType: small.type, upsert: false});
+  if (error) throw error;
+  return {path, name: file.name, type: small.type};
+}
+async function readReceipt(path, cid) {
+  const {data, error} = await sb.functions.invoke('read-scan', {body: {path, caseId: cid}});
+  if (error) { let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {} throw new Error(msg); }
+  if (!data || data.error) throw new Error((data && data.error) || 'No answer');
+  return data.fields || {};
+}
+function claimDialog(id) {
+  const doc = id ? S.docs.claim[id] : null;
+  const c = doc ? clone(doc.data) : {status: 'Draft', staffCode: role() === 'Staff' ? myStaff() : ''};
+  const cid = id || newId('C');
+  const st = c.status || 'Draft';
+  const R = role(), staffSide = R === 'Staff';
+  const claimantEdit = (staffSide && ['Draft', 'Submitted', 'Returned'].includes(st)) || (isAdmin() && !['Paid'].includes(st));
+  const finEdit = (isFinance() || isAdmin()) && ['Submitted', 'Checked'].includes(st);
+  const cfg = claimCfg();
+  const staffRec = S.docs.staff && S.docs.staff[c.staffCode] ? S.docs.staff[c.staffCode].data : null;
+  const allowed = staffSide ? null : (staffRec && staffRec.claimCats && staffRec.claimCats.length ? staffRec.claimCats : null);
+  const cats = (cfg.cats || []).filter(x => !allowed || allowed.includes(x.name) || x.name === c.category);
+  let newFiles = [];   // receipts uploaded in this dialog (removed again if the dialog is cancelled)
+  const ro = claimantEdit ? '' : 'disabled';
+  const roF = claimantEdit || finEdit ? '' : 'disabled';
+  const log = (c.log || []).map(x => `<div class="small"><b>${esc(x.s)}</b> · ${dmyt(x.at)} · ${esc(x.by || '')}${x.note ? ' · ' + esc(x.note) : ''}</div>`).join('');
+  modal(`<div class="row"><h3 style="margin:0">${doc ? esc(c.no || '') : L('New claim', 'Tuntutan baru')}</h3><span class="sp"></span>${claimChip(st)}</div>
+    ${doc ? `<div class="small ${st === 'Returned' || st === 'Rejected' ? 'b' : 'muted'}" style="margin:4px 0 10px">${esc(claimStatusText(c))}</div>` : '<div style="height:10px"></div>'}
+    ${!staffSide ? `<label class="f"><span>${t('Staff')}</span>${doc ? `<input class="in" value="${esc(c.staffName || '')} · ${esc(c.staffCode || '')}" disabled>` : `<select class="in" id="clStaff"><option value="">— choose —</option>${claimStaffOpts().map(s => `<option value="${esc(s.code)}">${esc(s.name)} · ${esc(s.code)}</option>`).join('')}</select>`}</label>` : ''}
+    <div class="card" style="padding:12px;margin-bottom:12px"><div class="row"><b>${L('Receipt', 'Resit')}</b><span class="sp"></span>
+      ${claimantEdit ? `<label class="btn sm p" style="cursor:pointer">📷 ${c.receipt ? L('Replace', 'Tukar') : L('Snap / choose receipt', 'Ambil / pilih resit')}<input type="file" id="clFile" accept="image/*,application/pdf" hidden></label>` : ''}</div>
+      <div id="clRcpt" class="small muted" style="margin-top:8px">${c.receipt ? '' : L('No receipt yet. Mileage claims do not need one.', 'Belum ada resit. Tuntutan batu (mileage) tidak perlu resit.')}</div>
+      <div id="clAi" class="hide" style="margin-top:8px"></div></div>
+    <div class="grid g2">
+      <label class="f"><span>${L('Claim type', 'Jenis tuntutan')} *</span><select class="in" id="clCat" ${roF}><option value="">— ${L('choose', 'pilih')} —</option>${cats.map(x => `<option ${c.category === x.name ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="small muted" id="clHint"></span></label>
+      <label class="f"><span>${L('Date of expense', 'Tarikh perbelanjaan')} *</span><input class="in" type="date" id="clDate" max="${todayISO()}" value="${esc(c.expenseDate || '')}" ${ro}></label></div>
+    <div id="clMile" class="grid g3 hide">
+      <label class="f"><span>${L('From', 'Dari')}</span><input class="in" id="clFrom" value="${esc(c.from || '')}" ${ro}></label>
+      <label class="f"><span>${L('To', 'Ke')}</span><input class="in" id="clTo" value="${esc(c.to || '')}" ${ro}></label>
+      <label class="f"><span>${L('Distance (km)', 'Jarak (km)')}</span><input class="in" type="number" step="0.1" min="0" inputmode="decimal" id="clKm" value="${esc(c.km ?? '')}" ${ro}></label></div>
+    <div class="grid g2">
+      <label class="f"><span>${L('Amount (RM)', 'Amaun (RM)')} *</span><input class="in" type="number" step="0.01" min="0" inputmode="decimal" id="clAmt" value="${c.amount != null && c.amount !== '' ? (+c.amount).toFixed(2) : ''}" ${roF}><span class="small muted" id="clAmtHint"></span></label>
+      <label class="f"><span>${L('Paid to (shop / company)', 'Dibayar kepada (kedai / syarikat)')}</span><input class="in" id="clMer" value="${esc(c.merchant || '')}" ${ro}></label></div>
+    <div class="grid g2">
+      <label class="f"><span>${L('Receipt no.', 'No. resit')}</span><input class="in" id="clRno" value="${esc(c.receiptNo || '')}" ${ro}></label>
+      <label class="f"><span>${L('What was bought', 'Barang / perkhidmatan')}</span><input class="in" id="clDesc" value="${esc(c.description || '')}" ${ro}></label></div>
+    <label class="f"><span>${L('Purpose (what it was for)', 'Tujuan')} *</span><textarea class="in" id="clPur" rows="2" placeholder="${L('e.g. Demo sampling at Lotus Puchong, toll to customer in Jasin', 'cth. Demo sampling di Lotus Puchong, tol ke pelanggan di Jasin')}" ${ro}>${esc(c.purpose || '')}</textarea></label>
+    ${!staffSide ? `<div class="grid g2"><label class="f"><span>Account code</span><input class="in" id="clAcc" value="${esc(c.accCode || '')}" ${finEdit ? '' : 'disabled'}></label><label class="f"><span>Account name</span><input class="in" id="clAccN" value="${esc(c.accName || '')}" ${finEdit ? '' : 'disabled'}></label></div>
+      <label class="f"><span>Finance note (staff can see it)</span><input class="in" id="clFin" value="${esc(c.financeNote || '')}" ${finEdit || (st === 'Approved' && (isFinance() || isAdmin())) ? '' : 'disabled'}></label>`
+      : (c.financeNote ? `<div class="info">${L('Note from Finance', 'Nota daripada Kewangan')}: ${esc(c.financeNote)}</div>` : '')}
+    ${c.aiNotes && c.aiNotes.length && !staffSide ? `<div class="note small">AI reading notes: ${esc(c.aiNotes.join('; '))}</div>` : ''}
+    ${log ? `<details style="margin:6px 0 10px"><summary class="small">${L('History', 'Sejarah')}</summary>${log}</details>` : ''}
+    <div id="clErr" class="err hide"></div>
+    <div class="row" style="margin-top:12px;gap:6px" id="clBtns"></div>`, box => {
+    const q = s => box.querySelector(s);
+    const err = m => { const e = q('#clErr'); e.textContent = m; e.classList.toggle('hide', !m); if (m) e.scrollIntoView({block: 'nearest'}); };
+    const code = () => doc ? c.staffCode : staffSide ? myStaff() : (q('#clStaff') ? q('#clStaff').value : '');
+    const rate = +cfg.mileageRate || 0;
+    const showReceipt = () => {
+      const r = q('#clRcpt'); if (!c.receipt) return;
+      if (/\.pdf$/i.test(c.receipt)) { r.innerHTML = `<button class="btn sm" id="clOpen">📄 ${L('Open PDF receipt', 'Buka resit PDF')}</button>`; q('#clOpen').onclick = () => openReceipt(c.receipt).catch(e => toast(errMsg(e), true)); return; }
+      r.innerHTML = `<img id="clImg" alt="receipt" class="rcpt-img" title="${L('Tap to open full size', 'Tekan untuk saiz penuh')}">`;
+      openReceipt(c.receipt, q('#clImg')).catch(() => r.textContent = L('Receipt saved (cannot show the preview).', 'Resit disimpan (pratonton tidak dapat dipaparkan).'));
+      q('#clImg').onclick = () => openReceipt(c.receipt).catch(e => toast(errMsg(e), true));
+    };
+    const syncCat = () => {
+      const cat = claimCat(q('#clCat').value) || {};
+      q('#clHint').textContent = [cat.hint, cat.acc && !staffSide ? 'Acc ' + cat.acc : ''].filter(Boolean).join(' · ');
+      q('#clMile').classList.toggle('hide', !cat.mileage);
+      const auto = cat.mileage && rate > 0;
+      if (auto) { const km = +q('#clKm').value; q('#clAmt').value = km > 0 ? (Math.round(km * rate * 100) / 100).toFixed(2) : ''; }
+      q('#clAmt').readOnly = !!auto;
+      q('#clAmtHint').textContent = auto ? L(`km × RM ${fmt(rate, 2)} per km`, `km × RM ${fmt(rate, 2)} sekm`) : '';
+      if (finEdit && !staffSide && q('#clAcc') && cat.acc && q('#clCat').value !== c.category) { q('#clAcc').value = cat.acc; q('#clAccN').value = cat.accName || ''; }
+    };
+    q('#clCat').onchange = syncCat; q('#clKm').oninput = syncCat; syncCat(); showReceipt();
+    const f = q('#clFile');
+    if (f) f.onchange = async () => {
+      const file = f.files[0]; if (!file) return; err('');
+      if (!code()) { err('Choose the staff first.'); f.value = ''; return; }
+      const ai = q('#clAi'); ai.className = 'info'; ai.textContent = L('Uploading…', 'Memuat naik…');
+      try {
+        const up = await uploadReceipt(file, code(), cid); newFiles.push(up.path);
+        c.receipt = up.path; c.receiptName = up.name; showReceipt();
+        ai.textContent = L('✨ Reading the receipt… (about 10 seconds)', '✨ Membaca resit… (kira-kira 10 saat)');
+        let r;
+        try { r = await readReceipt(up.path, cid); }
+        catch (e) { ai.className = 'note'; ai.textContent = L('Receipt saved, but it could not be read automatically: ', 'Resit disimpan, tetapi tidak dapat dibaca secara automatik: ') + errMsg(e) + L('. Please type the details.', '. Sila isi butiran sendiri.'); return; }
+        const notes = [...(r.unclear || [])];
+        if (r.is_receipt === false) notes.unshift(L('This does not look like a receipt.', 'Ini tidak kelihatan seperti resit.'));
+        const fill = (sel, v) => { const el = q(sel); if (v === null || v === undefined || v === '') return; if (!el.value) el.value = v; else if (String(el.value) !== String(v)) notes.push(L(`receipt shows "${v}"`, `resit menunjukkan "${v}"`)); };
+        if (r.category && cats.some(x => x.name === r.category) && !q('#clCat').value) { q('#clCat').value = r.category; syncCat(); }
+        fill('#clDate', r.date && r.date <= todayISO() ? r.date : null); if (r.date && r.date > todayISO()) notes.push(L(`date read as ${dmy(r.date)} (future), please check`, `tarikh dibaca ${dmy(r.date)} (masa depan), sila semak`));
+        const foreign = r.currency && r.currency !== 'MYR';
+        if (!q('#clAmt').readOnly && !foreign) fill('#clAmt', r.total != null ? (+r.total).toFixed(2) : null);
+        if (foreign) notes.push(L(`receipt is in ${r.currency} ${r.total}: enter the RM amount you actually paid`, `resit dalam ${r.currency} ${r.total}: masukkan amaun RM yang dibayar`));
+        fill('#clMer', r.merchant); fill('#clRno', r.receipt_no); fill('#clDesc', r.description);
+        if (r.trip_from) fill('#clFrom', r.trip_from); if (r.trip_to) fill('#clTo', r.trip_to);
+        c.currency = r.currency || 'MYR'; c.origAmount = foreign ? r.total : null; c.sst = r.sst ?? null; c.aiNotes = notes; c.ai = true;
+        ai.className = notes.length ? 'note' : 'info';
+        ai.innerHTML = `✨ <b>${L('Filled from the receipt. Please check every field before you submit.', 'Diisi daripada resit. Sila semak setiap ruangan sebelum hantar.')}</b>${notes.length ? '<br>' + notes.map(esc).join('<br>') : ''}`;
+      } catch (e) { ai.className = 'err'; ai.textContent = L('Upload failed: ', 'Gagal memuat naik: ') + errMsg(e); }
+      f.value = '';
+    };
+    const collect = () => {
+      const o = {...c};
+      if (!doc && !staffSide) o.staffCode = code();
+      if (claimantEdit) Object.assign(o, {expenseDate: q('#clDate').value, from: q('#clFrom').value.trim(), to: q('#clTo').value.trim(), km: q('#clKm').value === '' ? null : +q('#clKm').value,
+        merchant: q('#clMer').value.trim(), receiptNo: q('#clRno').value.trim(), description: q('#clDesc').value.trim(), purpose: q('#clPur').value.trim()});
+      if (claimantEdit || finEdit) Object.assign(o, {category: q('#clCat').value, amount: q('#clAmt').value === '' ? null : Math.round(+q('#clAmt').value * 100) / 100});
+      if (!staffSide && q('#clAcc') && !q('#clAcc').disabled) Object.assign(o, {accCode: q('#clAcc').value.trim(), accName: q('#clAccN').value.trim()});
+      if (!staffSide && q('#clFin') && !q('#clFin').disabled) o.financeNote = q('#clFin').value.trim();
+      const cat = claimCat(o.category) || {}; if (!cat.mileage) { delete o.from; delete o.to; delete o.km; }
+      return o;
+    };
+    const check = o => {
+      const cat = claimCat(o.category);
+      if (!o.staffCode) return 'Choose the staff.';
+      if (!cat) return L('Choose the claim type.', 'Pilih jenis tuntutan.');
+      if (!o.expenseDate) return L('Enter the date of expense.', 'Masukkan tarikh perbelanjaan.');
+      if (o.expenseDate > todayISO()) return L('The date cannot be in the future.', 'Tarikh tidak boleh pada masa depan.');
+      if (cat.mileage && !(o.km > 0) && rate > 0) return L('Enter the distance in km.', 'Masukkan jarak dalam km.');
+      if (!(o.amount > 0)) return L('Enter the amount in RM.', 'Masukkan amaun dalam RM.');
+      if (!o.receipt && !cat.noReceipt) return L('Attach a photo of the receipt.', 'Lampirkan gambar resit.');
+      if (!o.purpose) return L('Write what the expense was for.', 'Tulis tujuan perbelanjaan.');
+      return '';
+    };
+    const dupOf = o => claimList().filter(x => x.id !== cid && x.status !== 'Rejected' && x.staffCode === o.staffCode &&
+      ((o.receiptNo && x.receiptNo && x.receiptNo.toLowerCase() === o.receiptNo.toLowerCase()) || (x.expenseDate === o.expenseDate && +x.amount === +o.amount && x.category === o.category)));
+    const cleanup = async keep => { const gone = newFiles.filter(p => p !== keep); if (gone.length) await sb.storage.from('scans').remove(gone).catch(() => {}); newFiles = []; };
+    const finish = async (r, msg) => { const old = doc && doc.data.receipt; await cleanup(r.data.receipt); if (old && old !== r.data.receipt) sb.storage.from('scans').remove([old]).catch(() => {}); closeModal(); toast(msg); render(true); };
+    const send = async (status, extra, msg) => {
+      err(''); const o = {...collect(), ...extra, status};
+      if (['Submitted', 'Checked', 'Approved'].includes(status)) { const m = check(o); if (m) { err(m); return; } }
+      if (status === 'Submitted') { const d = dupOf(o); if (d.length && !confirm(L(`This looks like a claim you already made (${d.map(x => x.no).join(', ')}, same receipt no. or same date, type and amount). Submit anyway?`, `Ini kelihatan sama dengan tuntutan sedia ada (${d.map(x => x.no).join(', ')}). Hantar juga?`))) return; }
+      box.querySelectorAll('#clBtns button').forEach(b => b.disabled = true);
+      try { const r = await save('claim', cid, null, o, doc ? doc.updated_at : null); await finish(r, msg); }
+      catch (e) { err(errMsg(e)); box.querySelectorAll('#clBtns button').forEach(b => b.disabled = false); }
+    };
+    const ask = (title, label, cb, required = true) => { const v = prompt(title + '\n' + label); if (v === null) return; if (required && !v.trim()) { toast(L('A reason is needed.', 'Sebab diperlukan.'), true); return; } cb(v.trim()); };
+    const B = [];
+    const btn = (idn, label, cls, fn) => B.push([idn, label, cls, fn]);
+    if (doc && ((staffSide && ['Draft', 'Submitted', 'Returned'].includes(st)) || isAdmin())) btn('clDel', staffSide && st !== 'Draft' ? L('Withdraw', 'Tarik balik') : t('Delete'), 'd', async () => {
+      if (!confirm(L(`Delete claim ${c.no}? This cannot be undone.`, `Padam tuntutan ${c.no}? Tidak boleh dibatalkan.`))) return;
+      try { await del('claim', cid); if (c.receipt) sb.storage.from('scans').remove([c.receipt]).catch(() => {}); await cleanup(); closeModal(); toast(L('Deleted', 'Dipadam')); render(true); } catch (e) { err(errMsg(e)); } });
+    B.push(['sp']);
+    btn('clClose', t('Close'), '', async () => { await cleanup(); closeModal(); });
+    if (claimantEdit && ['Draft', 'Returned'].includes(st) || (!doc && claimantEdit)) btn('clDraft', L('Save draft', 'Simpan draf'), '', () => send('Draft', {}, L('Draft saved', 'Draf disimpan')));
+    if (claimantEdit && (staffSide || !doc || ['Draft', 'Returned'].includes(st))) btn('clSub', st === 'Submitted' ? L('Save changes', 'Simpan perubahan') : L('Submit claim', 'Hantar tuntutan'), 'p', () => send('Submitted', {}, L('Claim submitted', 'Tuntutan dihantar')));
+    if (!staffSide && doc) {
+      if (finEdit) btn('clSave', t('Save'), '', () => send(st, {}, 'Saved'));
+      if (finEdit || (isAdmin() && st === 'Approved')) btn('clRet', 'Return to staff', '', () => ask('Return to staff for correction', 'What should the staff fix?', v => send('Returned', {returnReason: v}, 'Returned to staff')));
+      if (finEdit || (isAdmin() && st === 'Approved')) btn('clRej', 'Reject', 'd', () => ask('Reject this claim', 'Reason (the staff will see it):', v => send('Rejected', {returnReason: v}, 'Rejected')));
+      if (st === 'Submitted') btn('clChk', '✔ Checked', 'p', () => send('Checked', {}, 'Marked as checked'));
+      if (isAdmin() && ['Submitted', 'Checked'].includes(st)) btn('clApp', '✔ Approve', 'p', () => send('Approved', {}, 'Approved'));
+      if (st === 'Approved') btn('clPay', '₨ Mark paid', 'p', () => payDialog([cid]));
+      if (isAdmin() && ['Paid', 'Rejected', 'Approved'].includes(st)) btn('clReo', 'Reopen', '', () => { if (confirm('Reopen this claim and set it back to Submitted? Payment details stay in the history.')) send('Submitted', {paidDate: null, payRef: null, payMethod: null}, 'Reopened'); });
+    }
+    q('#clBtns').innerHTML = B.map(([idn, label, cls]) => idn === 'sp' ? '<span class="sp"></span>' : `<button class="btn ${cls}" id="${idn}">${esc(label)}</button>`).join('');
+    B.forEach(([idn, , , fn]) => { if (fn) q('#' + idn).onclick = fn; });
+  });
+}
+
+/* ---------- payment (one or many approved claims) */
+function payDialog(ids) {
+  const list = ids.map(i => ({id: i, ...S.docs.claim[i].data})).filter(c => c.status === 'Approved');
+  if (!list.length) { toast('Only approved claims can be marked paid', true); return; }
+  const staffN = [...new Set(list.map(c => c.staffName))];
+  modal(`<h3>Mark paid</h3><div class="small muted">${list.length} claim(s) · ${staffN.length} staff · total <b>${rm(sumAmt(list))}</b></div>
+    <div class="tbl-wrap" style="margin:10px 0;max-height:200px"><table class="t nosort"><tbody>${list.map(c => `<tr><td>${esc(c.no)}</td><td>${esc(c.staffName)}</td><td>${esc(c.category)}</td><td class="n">${rm(c.amount)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="grid g3"><label class="f"><span>Payment date *</span><input class="in" type="date" id="pyD" value="${todayISO()}"></label>
+    <label class="f"><span>Paid by</span><select class="in" id="pyM">${PAY_METHODS.map(m => `<option>${m}</option>`).join('')}</select></label>
+    <label class="f"><span>Payment / voucher ref (e.g. PS 7001)</span><input class="in" id="pyR"></label></div>
+    <label class="f"><span>Note (optional, staff can see it)</span><input class="in" id="pyN"></label>
+    ${staffN.length > 1 ? '<div class="small muted">Tip: one payment voucher per staff. Select one staff at a time if each has its own PS number.</div>' : ''}
+    <div id="pyE" class="err hide"></div>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="pyC">${t('Cancel')}</button><button class="btn p" id="pyGo">Mark ${list.length} paid</button></div>`, box => {
+    const q = s => box.querySelector(s);
+    q('#pyC').onclick = closeModal;
+    q('#pyGo').onclick = async () => {
+      const d = q('#pyD').value; if (!d) { q('#pyE').textContent = 'Enter the payment date.'; q('#pyE').classList.remove('hide'); return; }
+      q('#pyGo').disabled = true; let ok = 0; const fails = [];
+      for (const c of list) {
+        const cur = S.docs.claim[c.id];
+        try { await save('claim', c.id, null, {...cur.data, status: 'Paid', paidDate: d, payMethod: q('#pyM').value, payRef: q('#pyR').value.trim(), financeNote: q('#pyN').value.trim() || cur.data.financeNote || ''}, cur.updated_at); ok++; }
+        catch (e) { fails.push(c.no + ': ' + errMsg(e)); }
+      }
+      closeModal(); CLF.sel = new Set(); render(true);
+      toast(`${ok} claim(s) marked paid` + (fails.length ? ` · ${fails.length} failed` : ''), !!fails.length); if (fails.length) alert(fails.join('\n'));
+    };
+  });
+}
+
+/* ---------- Finance / Admin: claims register */
+let CLF = {st: 'todo', staff: '', dept: '', from: '', to: '', q: '', sel: new Set()};
+VIEWS.claims = function () {
+  if (!isAdmin() && !isFinance()) { go('#/dashboard'); return; }
+  const all = claimList();
+  const stOK = c => CLF.st === 'todo' ? ['Submitted', 'Checked', 'Approved'].includes(c.status) : CLF.st === 'all' ? c.status !== 'Draft' : c.status === CLF.st;
+  const m = c => (c.submittedAt || c.expenseDate || '').slice(0, 7);
+  const list = all.filter(c => stOK(c) && (!CLF.staff || c.staffCode === CLF.staff) && (!CLF.dept || c.dept === CLF.dept) && (!CLF.from || m(c) >= CLF.from) && (!CLF.to || m(c) <= CLF.to)
+    && (!CLF.q || [c.no, c.staffName, c.category, c.merchant, c.description, c.purpose, c.payRef, c.receiptNo].join(' ').toLowerCase().includes(CLF.q.toLowerCase())))
+    .sort((a, b) => (a.submittedAt || '').localeCompare(b.submittedAt || ''));
+  CLF.sel = new Set([...CLF.sel].filter(i => list.some(c => c.id === i)));
+  const by = s => all.filter(c => c.status === s);
+  const staffOpts = [...new Map(all.map(c => [c.staffCode, c.staffName])).entries()].sort((a, b) => (a[1] || '').localeCompare(b[1] || ''));
+  const paidM = todayISO().slice(0, 7);
+  const sel = list.filter(c => CLF.sel.has(c.id));
+  $('#main').innerHTML = `<div class="ph"><div><h2>${t('Claims')}</h2><div class="sub">Staff submit receipts from their phone. Finance checks and pays; HR (Admin) approves.</div></div>
+    <div class="row">${isAdmin() ? `<button class="btn" id="clNew">+ Claim for a staff</button>` : ''}<button class="btn" id="clRep">⎙ Reports</button></div></div>
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="stat click" data-stf="Submitted"><div class="k">To check</div><div class="v">${by('Submitted').length}</div><div class="s">${rm(sumAmt(by('Submitted')))}</div></div>
+      <div class="stat click" data-stf="Checked"><div class="k">To approve (HR)</div><div class="v">${by('Checked').length}</div><div class="s">${rm(sumAmt(by('Checked')))}</div></div>
+      <div class="stat click" data-stf="Approved"><div class="k">To pay</div><div class="v">${by('Approved').length}</div><div class="s">${rm(sumAmt(by('Approved')))}</div></div>
+      <div class="stat click" data-stf="Paid"><div class="k">Paid in ${monthName(paidM)}</div><div class="v">${rm(sumAmt(by('Paid').filter(c => (c.paidDate || '').startsWith(paidM))))}</div><div class="s">${by('Paid').filter(c => (c.paidDate || '').startsWith(paidM)).length} claim(s)</div></div></div>
+    <div class="card"><div class="row" style="margin-bottom:12px">
+      <select class="in" style="width:auto" id="cfSt">${[['todo', 'To do (check / approve / pay)'], ['all', 'All (except drafts)'], ...CLAIM_ST.map(s => [s, s])].map(([v, l]) => `<option value="${v}" ${CLF.st === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="in" style="width:auto" id="cfStaff"><option value="">All staff</option>${staffOpts.map(([k, n]) => `<option value="${esc(k)}" ${CLF.staff === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <select class="in" style="width:auto" id="cfDept"><option value="">All departments</option>${deptList().map(d => `<option value="${esc(d.code)}" ${CLF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
+      <span class="small muted">Submitted</span><input class="in" style="width:auto" type="month" id="cfFrom" value="${esc(CLF.from)}"><span class="small muted">to</span><input class="in" style="width:auto" type="month" id="cfTo" value="${esc(CLF.to)}">
+      <input class="in" style="max-width:200px" id="cfQ" placeholder="${t('Search')}…" value="${esc(CLF.q)}"></div>
+      <div class="row" style="margin-bottom:10px"><span class="small"><b>${sel.length}</b> selected${sel.length ? ' · ' + rm(sumAmt(sel)) : ''}</span>
+        <button class="btn sm" id="cbChk" ${sel.some(c => c.status === 'Submitted') ? '' : 'disabled'}>✔ Mark checked</button>
+        ${isAdmin() ? `<button class="btn sm" id="cbApp" ${sel.some(c => ['Submitted', 'Checked'].includes(c.status)) ? '' : 'disabled'}>✔ Approve</button>` : ''}
+        <button class="btn sm p" id="cbPay" ${sel.some(c => c.status === 'Approved') ? '' : 'disabled'}>₨ Mark paid</button>
+        <span class="sp"></span><button class="btn sm" id="cfCsv">${t('Export CSV')}</button></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th class="nosort"><input type="checkbox" id="cbAll" ${list.length && sel.length === list.length ? 'checked' : ''}></th><th>Claim no</th><th>Submitted</th><th>Staff</th><th>Dept</th><th>Type</th><th>Expense date</th><th>Paid to / details</th><th>Acc code</th><th class="n">Amount (RM)</th><th>Status</th><th>Receipt</th></tr></thead><tbody>
+      ${list.map(c => `<tr class="click" data-cid="${esc(c.id)}"><td data-nc="1"><input type="checkbox" data-sel="${esc(c.id)}" ${CLF.sel.has(c.id) ? 'checked' : ''}></td><td>${esc(c.no)}</td><td>${dmy((c.submittedAt || '').slice(0, 10))}</td><td>${esc(c.staffName)}</td><td>${esc(c.dept)}</td><td>${esc(c.category)}</td><td>${dmy(c.expenseDate)}</td>
+        <td class="small">${esc(claimWhat(c))}${c.purpose ? `<div class="muted">${esc(c.purpose)}</div>` : ''}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td>
+        <td>${claimChip(c.status)}${c.status === 'Paid' ? `<div class="small muted">${dmy(c.paidDate)} ${esc(c.payRef || '')}</div>` : ''}</td><td data-nc="1">${c.receipt ? `<button class="btn sm" data-rc="${esc(c.receipt)}">View</button>` : '<span class="small muted">none</span>'}</td></tr>`).join('')
+      || `<tr><td colspan="12" class="muted">Nothing here.</td></tr>`}</tbody>
+      ${list.length ? `<tfoot><tr><td colspan="9">Total · ${list.length} claim(s)</td><td class="n">${fmt(sumAmt(list))}</td><td colspan="2"></td></tr></tfoot>` : ''}</table></div></div>`;
+  const set = (idn, k) => { $('#' + idn).onchange = e => { CLF[k] = e.target.value; render(); }; };
+  set('cfSt', 'st'); set('cfStaff', 'staff'); set('cfDept', 'dept'); set('cfFrom', 'from'); set('cfTo', 'to');
+  $('#cfQ').oninput = e => { CLF.q = e.target.value; clearTimeout(CLF._t); CLF._t = setTimeout(() => { render(true); const x = $('#cfQ'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 350); };
+  document.querySelectorAll('[data-stf]').forEach(el => el.onclick = () => { CLF.st = el.dataset.stf; render(); });
+  document.querySelectorAll('[data-cid]').forEach(tr => tr.onclick = e => { if (e.target.closest('[data-nc]')) return; claimDialog(tr.dataset.cid); });
+  document.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => { cb.checked ? CLF.sel.add(cb.dataset.sel) : CLF.sel.delete(cb.dataset.sel); render(true); });
+  document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => openReceipt(b.dataset.rc).catch(e => toast(errMsg(e), true)));
+  $('#cbAll').onchange = e => { CLF.sel = e.target.checked ? new Set(list.map(c => c.id)) : new Set(); render(true); };
+  const bulk = async (from, to, label) => {
+    const xs = sel.filter(c => from.includes(c.status)); if (!xs.length) return;
+    const bad = xs.filter(c => !c.category || !(c.amount > 0)); if (bad.length) { toast(`${bad.map(c => c.no).join(', ')}: claim type or amount missing. Open and fix first.`, true); return; }
+    if (!confirm(`${label} ${xs.length} claim(s), total ${rm(sumAmt(xs))}?`)) return;
+    let ok = 0; const fails = [];
+    for (const c of xs) { const cur = S.docs.claim[c.id]; try { await save('claim', c.id, null, {...cur.data, status: to}, cur.updated_at); ok++; } catch (e) { fails.push(c.no + ': ' + errMsg(e)); } }
+    CLF.sel = new Set(); render(true); toast(`${ok} claim(s) done` + (fails.length ? ` · ${fails.length} failed` : ''), !!fails.length); if (fails.length) alert(fails.join('\n'));
+  };
+  $('#cbChk').onclick = () => bulk(['Submitted'], 'Checked', 'Mark as checked');
+  if ($('#cbApp')) $('#cbApp').onclick = () => bulk(['Submitted', 'Checked'], 'Approved', 'Approve');
+  $('#cbPay').onclick = () => payDialog(sel.filter(c => c.status === 'Approved').map(c => c.id));
+  if ($('#clNew')) $('#clNew').onclick = () => claimDialog(null);
+  $('#clRep').onclick = () => { RP.type = 'claim-sum'; RP.status = ''; go('#/reports'); };
+  $('#cfCsv').onclick = () => downloadCSV('staff-claims.csv', claimCsv(list));
+};
+const claimCsv = list => [['Claim no', 'Submitted', 'Employee ID', 'Staff', 'Department', 'Claim type', 'Acc code', 'Acc name', 'Expense date', 'Paid to', 'Receipt no', 'Details', 'Purpose', 'From', 'To', 'Km', 'Amount (RM)', 'Status', 'Checked by', 'Approved by', 'Paid date', 'Paid by', 'Payment ref'],
+  ...list.map(c => [c.no, dmy((c.submittedAt || '').slice(0, 10)), c.staffCode, c.staffName, deptName(c.dept), c.category, c.accCode, c.accName, dmy(c.expenseDate), c.merchant, c.receiptNo, c.description, c.purpose, c.from, c.to, c.km, (+c.amount || 0).toFixed(2), c.status, c.checkedBy, c.approvedBy, dmy(c.paidDate), c.payMethod, c.payRef])];
+
+/* ---------- reports (claim summary by account code, staff claim forms) */
+function claimsFor(month, basis, dept) {
+  return claimList().filter(c => (!dept || c.dept === dept) && (
+    basis === 'Approved' ? c.status === 'Approved'
+    : basis === 'Submitted' ? !['Draft', 'Rejected'].includes(c.status) && (c.submittedAt || '').slice(0, 7) === month
+    : c.status === 'Paid' && (c.paidDate || '').slice(0, 7) === month))
+    .sort((a, b) => (a.staffName || '').localeCompare(b.staffName || '') || (a.expenseDate || '').localeCompare(b.expenseDate || ''));
+}
+const claimBasisLabel = (b, month) => b === 'Approved' ? 'approved, waiting for payment (as at ' + dmy(todayISO()) + ')' : b === 'Submitted' ? 'submitted in ' + monthName(month) : 'paid in ' + monthName(month);
+function claimSummaryHtml(list) {
+  const staff = [...new Map(list.map(c => [c.staffCode, (S.docs.staff && S.docs.staff[c.staffCode] && S.docs.staff[c.staffCode].data.short) || (c.staffName || '').split(' ').slice(0, 2).join(' ')])).entries()];
+  const accs = [...new Map(list.map(c => [c.accCode || '', c.accName || ''])).entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const cell = (acc, code) => sumAmt(list.filter(c => (c.accCode || '') === acc && (!code || c.staffCode === code)));
+  let h = `<h4>Summary by account code</h4><table><tr><th>Acc code</th><th>Description</th>${staff.map(([, n]) => `<th class="n">${esc(n)}</th>`).join('')}<th class="n">Total (RM)</th></tr>
+    ${accs.map(([a, n]) => `<tr><td>${esc(a)}</td><td>${esc(n)}</td>${staff.map(([k]) => { const v = cell(a, k); return `<td class="n">${v ? fmt(v) : ''}</td>`; }).join('')}<td class="n"><b>${fmt(cell(a))}</b></td></tr>`).join('')}
+    <tr><td colspan="2"><b>Total</b></td>${staff.map(([k]) => `<td class="n"><b>${fmt(sumAmt(list.filter(c => c.staffCode === k)))}</b></td>`).join('')}<td class="n"><b>${fmt(sumAmt(list))}</b></td></tr></table>`;
+  h += `<h4>Claims by staff</h4>`;
+  staff.forEach(([k]) => {
+    const xs = list.filter(c => c.staffCode === k); const x0 = xs[0];
+    const refs = [...new Set(xs.map(c => c.payRef).filter(Boolean))].join(', ');
+    h += `<table><tr><th colspan="8">${esc(x0.staffName)} · ${esc(k)} · ${esc(deptName(x0.dept))}${refs ? ' · Payment ref: ' + esc(refs) : ''}</th></tr>
+      <tr><th>Claim no</th><th>Expense date</th><th>Claim type</th><th>Paid to / details</th><th>Purpose</th><th>Acc code</th><th>Status</th><th class="n">Amount (RM)</th></tr>
+      ${xs.map(c => `<tr><td>${esc(c.no)}</td><td>${dmy(c.expenseDate)}</td><td>${esc(c.category)}</td><td>${esc(claimWhat(c))}${c.km ? ` (${esc(c.km)} km)` : ''}</td><td>${esc(c.purpose || '')}</td><td>${esc(c.accCode || '')}</td><td>${esc(c.status)}${c.status === 'Paid' ? ' ' + dmy(c.paidDate) : ''}</td><td class="n">${fmt(+c.amount || 0)}</td></tr>`).join('')}
+      <tr><td colspan="7"><b>Subtotal</b></td><td class="n"><b>${fmt(sumAmt(xs))}</b></td></tr></table>`;
+  });
+  return h;
+}
+function printClaimForm(code, xs, period) {
+  const x0 = xs[0]; const st = (S.docs.staff && S.docs.staff[code] && S.docs.staff[code].data) || {};
+  const refs = [...new Set(xs.map(c => c.payRef).filter(Boolean))].join(', ');
+  const paid = [...new Set(xs.map(c => c.paidDate).filter(Boolean))].map(dmy).join(', ');
+  const who = k => [...new Set(xs.map(c => c[k]).filter(Boolean))].join(', ');
+  outputDoc(letterhead('STAFF CLAIM FORM', period) + `
+  <table><tr><td><b>Name:</b> ${esc(x0.staffName)}</td><td><b>Employee ID:</b> ${esc(code)}</td></tr><tr><td><b>Position:</b> ${esc(x0.position || st.position || '')}</td><td><b>Department:</b> ${esc(deptName(x0.dept))}</td></tr></table>
+  <table><tr><th>No</th><th>Claim no</th><th>Date</th><th>Claim type</th><th>Paid to / details</th><th>Purpose</th><th>Receipt no</th><th>Acc code</th><th class="n">Amount (RM)</th></tr>
+  ${xs.map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c.no)}</td><td>${dmy(c.expenseDate)}</td><td>${esc(c.category)}</td><td>${esc(claimWhat(c))}${c.km ? ` (${esc(c.km)} km × RM ${fmt(c.rate || claimCfg().mileageRate || 0)})` : ''}</td><td>${esc(c.purpose || '')}</td><td>${esc(c.receiptNo || (c.receipt ? 'attached' : ''))}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td></tr>`).join('')}
+  <tr><td colspan="8"><b>Total claimed</b></td><td class="n"><b>${fmt(sumAmt(xs))}</b></td></tr></table>
+  <table><tr><td><b>Payment:</b> ${paid ? 'paid on ' + esc(paid) : 'not paid yet'}${refs ? ' · Ref: ' + esc(refs) : ''}${xs[0].payMethod ? ' · ' + esc(xs[0].payMethod) : ''}</td></tr></table>
+  <div class="small" style="font-size:10px;color:#555;margin-bottom:8px">Receipts are kept in the GFB Staff Management system with each claim number. I confirm these expenses were incurred for company business and have not been claimed before.</div>
+  <table class="sig"><tr><td>Claimant<br><br><br>Name: ${esc(x0.staffName)}<br>Date:</td><td>Checked by (Finance)<br><br><br>Name: ${esc(who('checkedBy'))}<br>Date:</td><td>Approved by<br><br><br>Name: ${esc(who('approvedBy'))}<br>Date:</td></tr></table>`, 'Claim ' + x0.staffName);
+}
+
 /* =================================================================== staff */
 let STF = {q: '', dept: '', inactive: false};
 VIEWS.staff = function () {
@@ -1791,8 +2201,8 @@ VIEWS.staff = function () {
     <div class="card"><div class="row" style="margin-bottom:12px"><input class="in" style="max-width:240px" id="stQ" placeholder="${t('Search')}…" value="${esc(STF.q)}">
     <select class="in" style="width:auto" id="stD"><option value="">${t('All')} ${t('Department').toLowerCase()}</option>${deptList().map(d => `<option value="${esc(d.code)}" ${STF.dept === d.code ? 'selected' : ''}>${esc(deptName(d.code))}</option>`).join('')}</select>
     <label class="small"><input type="checkbox" id="stI" ${STF.inactive ? 'checked' : ''}> show inactive</label><span class="sp"></span><span class="small muted">${list.length} staff</span></div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>Short name</th><th>${t('Position')}</th><th>Grade</th><th>Join date</th><th>${t('Department')}</th><th>Appraised under</th><th>Immediate superior</th><th>Performance record</th><th>Active</th></tr></thead><tbody>
-    ${list.map(s => `<tr class="click" data-st="${esc(s.code)}" title="Open portfolio"><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.short)}</td><td>${esc(s.position)}</td><td>${esc(s.grade)}</td><td>${dmy(s.joinDate)}</td><td>${esc(deptName(s.dept))}</td><td>${esc(deptName(s.apprGroup || s.dept))}</td><td>${esc(s.superior)}</td><td>${s.scorecard ? '<span class="chip b0">Monthly + yearly</span>' : '<span class="chip c-Draft">Yearly only</span>'}</td><td>${s.active === false ? 'No' : 'Yes'}</td></tr>`).join('')}
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>ID</th><th>${t('Name')}</th><th>Short name</th><th>${t('Position')}</th><th>Grade</th><th>Join date</th><th>${t('Department')}</th><th>Appraised under</th><th>Immediate superior</th><th>Performance record</th><th>Claims</th><th>Active</th></tr></thead><tbody>
+    ${list.map(s => `<tr class="click" data-st="${esc(s.code)}" title="Open portfolio"><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.short)}</td><td>${esc(s.position)}</td><td>${esc(s.grade)}</td><td>${dmy(s.joinDate)}</td><td>${esc(deptName(s.dept))}</td><td>${esc(deptName(s.apprGroup || s.dept))}</td><td>${esc(s.superior)}</td><td>${s.scorecard ? '<span class="chip b0">Monthly + yearly</span>' : '<span class="chip c-Draft">Yearly only</span>'}</td><td>${s.claims ? '✔' : ''}</td><td>${s.active === false ? 'No' : 'Yes'}</td></tr>`).join('')}
     </tbody></table></div></div>`;
   $('#stQ').oninput = e => { STF.q = e.target.value; clearTimeout(STF._t); STF._t = setTimeout(() => { render(); const q = $('#stQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
   $('#stD').onchange = e => { STF.dept = e.target.value; render(); };
@@ -1812,12 +2222,14 @@ function staffForm(code) {
     <div class="grid g2"><label class="f"><span>Home department (scorecard)</span>${dsel('dept', s.dept)}</label><label class="f"><span>Appraised under (who can see the appraisal)</span>${dsel('apprGroup', s.apprGroup || s.dept)}</label></div>
     <div class="grid g2"><label class="f"><span>Performance record</span><select class="in" name="scorecard" ${s.grade === 'Managerial' ? 'disabled' : ''}><option value="no" ${!s.scorecard || s.grade === 'Managerial' ? 'selected' : ''}>Yearly appraisal only</option><option value="yes" ${s.scorecard && s.grade !== 'Managerial' ? 'selected' : ''}>Monthly scorecard + yearly appraisal</option></select>${s.grade === 'Managerial' ? '<span class="small muted">Managerial: yearly only</span>' : ''}</label>
     <label class="f"><span>&nbsp;</span><label><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}> Active</label></label></div>
+    <div class="card" style="padding:12px;margin:8px 0"><label><input type="checkbox" name="claims" ${s.claims ? 'checked' : ''}> <b>Entitled to claims</b></label> <span class="small muted">· can be given a Staff login to submit claims from the phone</span>
+      <div class="small muted" style="margin:6px 0 4px">Claim types allowed (none ticked = all types):</div><div>${(claimCfg().cats || []).map(c => `<label style="margin-right:10px;white-space:nowrap;font-size:12.5px"><input type="checkbox" class="stCat" value="${esc(c.name)}" ${(s.claimCats || []).includes(c.name) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}</div></div>
     <div class="small muted" style="margin:8px 0">Tip: put supervisors/HODs under “Supervisors” so they do not see their own appraisal.</div>
     <div id="stErr" class="err hide"></div>
     <div class="row" style="margin-top:12px">${doc ? `<button class="btn d" id="stDel">${t('Delete')}</button>` : ''}<span class="sp"></span><button class="btn" id="stC">${t('Cancel')}</button><button class="btn p" id="stS">${t('Save')}</button></div>`, box => {
     box.querySelector('#stC').onclick = closeModal;
     box.querySelector('#stS').onclick = async () => {
-      const o = {...s}; box.querySelectorAll('[name]').forEach(el => o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim()); o.scorecard = o.scorecard === 'yes';
+      const o = {...s}; box.querySelectorAll('[name]').forEach(el => o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim()); o.scorecard = o.scorecard === 'yes'; o.claimCats = [...box.querySelectorAll('.stCat:checked')].map(x => x.value);
       o.code = o.code.toUpperCase(); o.name = o.name.replace(/\s+/g, ' ').toUpperCase(); if (o.grade === 'Managerial') o.scorecard = false; const err = box.querySelector('#stErr');
       if (!/^[A-Z0-9-]{3,12}$/.test(o.code) || !o.name) { err.textContent = 'Employee ID (letters/numbers) and full name are required.'; err.classList.remove('hide'); return; }
       if (!doc && S.docs.staff[o.code]) { err.textContent = 'This Employee ID already exists.'; err.classList.remove('hide'); return; }
@@ -1837,7 +2249,7 @@ function staffForm(code) {
 let SET_TAB = 'depts', SET_DEPT = null;
 VIEWS.settings = function () {
   if (!isAdmin()) { go('#/dashboard'); return; }
-  const tabs = [['depts', 'Departments & scorecard templates'], ['appraisal', 'Appraisal form & rating'], ['backup', 'Backup']];
+  const tabs = [['depts', 'Departments & scorecard templates'], ['appraisal', 'Appraisal form & rating'], ['claims', 'Claim types & mileage rate'], ['backup', 'Backup']];
   let body = '';
   if (SET_TAB === 'depts') {
     const ds = deptList(); if (!SET_DEPT || !S.docs.dept[SET_DEPT]) SET_DEPT = ds[0] && ds[0].code;
@@ -1874,6 +2286,17 @@ VIEWS.settings = function () {
       ${W.bands.map((b, bi) => `<tr><td><input class="in" data-b="bands.${bi}.name" value="${esc(b.name)}"></td><td><input class="in" data-b="bands.${bi}.bm" value="${esc(b.bm)}"></td><td><input class="in num" type="number" step="0.01" data-b="bands.${bi}.min" data-n="1" value="${b.min}"></td><td><input class="in num" type="number" step="0.005" data-b="bands.${bi}.incr" data-n="1" value="${b.incr}"></td><td><input class="in num" type="number" step="0.5" data-b="bands.${bi}.bonus" data-n="1" value="${b.bonus}"></td><td><input type="checkbox" data-b="bands.${bi}.pip" ${b.pip ? 'checked' : ''}></td></tr>`).join('')}
       </tbody></table></div><div class="small muted" style="margin-top:6px">Increment is a fraction (0.06 = 6%).</div></div>
       <div class="sticky-actions row"><button class="btn p" id="apSave">${t('Save')}</button></div>`;
+  } else if (SET_TAB === 'claims') {
+    if (!W || W._key[0] !== 'config' || W._key[1] !== 'claims') { const d = S.docs.config.claims; W = clone(d ? d.data : {cats: [], mileageRate: null}); W._key = ['config', 'claims']; W._base = d ? d.updated_at : null; DIRTY = false; }
+    body = `<div class="info">Claim types staff can choose, with the SAP B1 account code each one posts to. Changing an account code here applies to new claims; Finance can still correct the code on a single claim.</div>
+      <div class="card"><h3>Mileage</h3><div class="grid g4"><label class="f"><span>Mileage rate (RM per km)</span><input class="in" type="number" step="0.01" min="0" data-b="mileageRate" data-n="1" value="${esc(W.mileageRate ?? '')}"></label>
+      <div class="small muted" style="grid-column:span 3;align-self:center">${W.mileageRate ? `Mileage claims are calculated as km × RM ${fmt(W.mileageRate)}. Staff cannot type the amount.` : 'Not set: staff type the mileage amount themselves. Set the company rate here to calculate it automatically.'}</div></div></div>
+      <div class="card"><div class="row"><h3 style="margin:0">Claim types</h3><span class="sp"></span><button class="btn sm" id="ccAdd">+ Row</button></div>
+      <div class="tbl-wrap" style="margin-top:10px"><table class="t nosort"><thead><tr><th>Claim type (staff see this)</th><th>Acc code</th><th>Account name</th><th>Hint for staff</th><th>No receipt needed</th><th>Mileage (km)</th><th></th></tr></thead><tbody>
+      ${(W.cats || []).map((c, i) => `<tr><td><input class="in" data-b="cats.${i}.name" value="${esc(c.name)}"></td><td><input class="in" style="width:90px" data-b="cats.${i}.acc" value="${esc(c.acc)}"></td><td><input class="in" data-b="cats.${i}.accName" value="${esc(c.accName)}"></td><td><input class="in" data-b="cats.${i}.hint" value="${esc(c.hint || '')}"></td>
+        <td style="text-align:center"><input type="checkbox" data-b="cats.${i}.noReceipt" ${c.noReceipt ? 'checked' : ''}></td><td style="text-align:center"><input type="checkbox" data-b="cats.${i}.mileage" ${c.mileage ? 'checked' : ''}></td><td><button class="btn sm d" data-ccdel="${i}">✕</button></td></tr>`).join('')}
+      </tbody></table></div><div class="small muted" style="margin-top:6px">Renaming a type does not change claims already made. To stop using a type, delete the row; old claims keep their type.</div></div>
+      <div class="sticky-actions row"><button class="btn p" id="ccSave">${t('Save')}</button></div>`;
   } else {
     body = `<div class="card"><h3>Backup</h3><p>Download every record you can see as one JSON file (keep it somewhere safe, e.g. SharePoint HR folder).</p><button class="btn p" id="bkGo">Download backup</button></div>`;
   }
@@ -1897,6 +2320,16 @@ VIEWS.settings = function () {
       if (Math.abs(tot - 1) > 1e-6) { toast('KRA weights must total 1.00 (now ' + fmt(tot) + ')', true); return; }
       if (Math.abs(W.hodWeight + W.selfWeight - 1) > 1e-6) { toast('HOD + self weights must total 1.00', true); return; }
       try { await save('config', 'appraisal', null, W, W._base); W = null; DIRTY = false; toast('Saved'); render(); } catch (e) { toast(errMsg(e), true); } };
+  } else if (SET_TAB === 'claims') {
+    bindInputs($('#main'));
+    $('#ccAdd').onclick = () => { (W.cats = W.cats || []).push({name: '', acc: '', accName: ''}); DIRTY = true; keepRender(); };
+    document.querySelectorAll('[data-ccdel]').forEach(b => b.onclick = () => { W.cats.splice(+b.dataset.ccdel, 1); DIRTY = true; keepRender(); });
+    $('#ccSave').onclick = async () => {
+      W.cats = (W.cats || []).map(c => ({...c, name: (c.name || '').trim(), acc: (c.acc || '').trim(), accName: (c.accName || '').trim().toUpperCase()})).filter(c => c.name);
+      const names = W.cats.map(c => c.name.toLowerCase()); if (new Set(names).size !== names.length) { toast('Two claim types have the same name', true); return; }
+      if (W.cats.some(c => !c.acc)) { toast('Every claim type needs an account code', true); return; }
+      if (W.mileageRate !== null && W.mileageRate !== undefined && !(W.mileageRate >= 0)) { toast('Mileage rate must be a number', true); return; }
+      try { await save('config', 'claims', null, W, W._base); W = null; DIRTY = false; toast('Saved'); render(); } catch (e) { toast(errMsg(e), true); } };
   } else {
     $('#bkGo').onclick = () => { const blob = new Blob([JSON.stringify({exported: new Date().toISOString(), docs: S.docs}, null, 1)], {type: 'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `gfb-staff-performance-backup-${todayISO()}.json`; a.click(); };
   }
@@ -1913,11 +2346,12 @@ VIEWS.users = async function () {
   $('#main').innerHTML = `<div class="ph"><div><h2>${t('Users')}</h2><div class="sub">Who can sign in and what they can do</div></div></div>
   <div class="row" style="margin:-4px 0 12px"><button class="btn p" id="uAdd">+ Add user</button><span class="small muted">Creates the sign-in account straight away. Give the person their email/username and password.</span></div>
   <div class="info">
-  <b>Who signs in:</b> only HR and HODs. Staff do not sign in; the HOD enters their self-rating and comments from the paper form.<br><b>Roles:</b> Admin = HR, sees and approves everything, changes settings · HOD = scores appraisals/scorecards/CAPA for the ticked departments, cannot approve · Viewer = read only for the ticked departments (e.g. a director) · Pending = no access.</div>
-  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Departments</th><th>Active</th><th></th></tr></thead><tbody>
+  <b>Who signs in:</b> HR, HODs, Finance, and staff who are entitled to claims. Staff logins only see their own claims; the HOD still enters self-ratings from the paper form.<br><b>Roles:</b> Admin = HR, sees and approves everything, changes settings · HOD = scores appraisals/scorecards for the ticked departments, cannot approve, never sees claims · Viewer = read only for the ticked departments (e.g. a director) · Finance = claims only: checks, pays, claim reports (no appraisals, show cause, vaccine or training) · Staff = submits and tracks own claims only (link the staff record) · Pending = no access.</div>
+  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Departments (HOD / Viewer)</th><th>Staff record (Staff role)</th><th>Active</th><th></th></tr></thead><tbody>
   ${users.map((u, i) => `<tr data-u="${i}"><td>${esc(u.email)}</td><td><input class="in" name="name" value="${esc(u.display_name)}"></td>
-    <td><select class="in" name="role">${['Admin', 'HOD', 'Viewer', 'Pending'].map(r => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+    <td><select class="in" name="role">${['Admin', 'HOD', 'Viewer', 'Finance', 'Staff', 'Pending'].map(r => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
     <td>${codes.map(c => `<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" name="d" value="${esc(c)}" ${(u.depts || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</td>
+    <td><select class="in" name="staff" style="min-width:160px"><option value="">—</option>${staffList().filter(x => x.claims || x.code === u.staff_code).map(x => `<option value="${esc(x.code)}" ${u.staff_code === x.code ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td>
     <td><input type="checkbox" name="active" ${u.active ? 'checked' : ''}></td><td style="white-space:nowrap"><button class="btn sm p" data-save="${i}">${t('Save')}</button> <button class="btn sm" data-pw="${i}">Reset password</button></td></tr>`).join('')}
   </tbody></table></div></div>
   <div class="card"><h3>Recent sign-ins <small>· last 100</small></h3><div class="tbl-wrap" style="max-height:340px"><table class="t"><thead><tr><th>When</th><th>Email</th><th>Event</th><th>Device</th></tr></thead><tbody>
@@ -1926,7 +2360,8 @@ VIEWS.users = async function () {
   document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => resetPw(users[+b.dataset.pw]));
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.save; const tr = document.querySelector(`[data-u="${i}"]`); const u = users[i];
-    const p = {p_uid: u.uid, p_role: tr.querySelector('[name=role]').value, p_depts: [...tr.querySelectorAll('[name=d]:checked')].map(x => x.value), p_name: tr.querySelector('[name=name]').value.trim(), p_active: tr.querySelector('[name=active]').checked};
+    const p = {p_uid: u.uid, p_role: tr.querySelector('[name=role]').value, p_depts: [...tr.querySelectorAll('[name=d]:checked')].map(x => x.value), p_name: tr.querySelector('[name=name]').value.trim(), p_active: tr.querySelector('[name=active]').checked, p_staff: tr.querySelector('[name=staff]').value || null};
+    if (p.p_role === 'Staff' && !p.p_staff) { toast('Choose the staff record for a Staff login (only staff ticked "Entitled to claims" are listed)', true); return; }
     try { await rpc('set_user', p); toast('Saved ' + u.email); if (u.uid === S.me.uid) { await sync(true); nav(); } } catch (e) { toast(errMsg(e), true); }
   });
 };
@@ -1943,13 +2378,14 @@ async function adminUsers(body) {
 }
 const genPw = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; let p = ''; const a = new Uint32Array(10); crypto.getRandomValues(a); a.forEach(x => p += c[x % c.length]); return p.slice(0, 4) + '-' + p.slice(4, 10); };
 function userForm(codes) {
-  modal(`<h3>Add user</h3><p class="small muted">Staff do not sign in. Add HR, HODs and any reviewer (Viewer) only.</p>
+  modal(`<h3>Add user</h3><p class="small muted">Staff only get a login if they are entitled to claims (tick it on the staff record first). They then see their own claims only.</p>
     <div class="grid g2"><label class="f"><span>Email or username</span><input class="in" id="nuEmail" placeholder="fairuz  →  fairuz@gfbfood.com"></label>
     <label class="f"><span>Display name</span><input class="in" id="nuName" placeholder="e.g. Fairuz"></label></div>
     <label class="f"><span>Password (min. 8 characters)</span><div class="row" style="flex-wrap:nowrap"><input class="in" id="nuPw" value="${genPw()}"><button class="btn sm" id="nuGen" type="button">New</button></div></label>
-    <div class="grid g2"><label class="f"><span>Role</span><select class="in" id="nuRole">${['HOD', 'Viewer', 'Admin'].map(r => `<option>${r}</option>`).join('')}</select></label>
-    <label class="f"><span>Departments</span><div>${codes.map(c => `<label style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="nuD" value="${esc(c)}"> ${esc(c)}</label>`).join('')}</div></label></div>
-    <div class="small muted">Leave SUP unticked for HODs (it holds the supervisors' own appraisals).</div>
+    <div class="grid g2"><label class="f"><span>Role</span><select class="in" id="nuRole">${['HOD', 'Viewer', 'Staff', 'Finance', 'Admin'].map(r => `<option>${r}</option>`).join('')}</select></label>
+    <label class="f hide" id="nuStaffL"><span>Staff record</span><select class="in" id="nuStaff"><option value="">— choose —</option>${claimStaffOpts().map(x => `<option value="${esc(x.code)}">${esc(x.name)} · ${esc(x.code)}</option>`).join('')}</select></label>
+    <label class="f" id="nuDeptL"><span>Departments</span><div>${codes.map(c => `<label style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="nuD" value="${esc(c)}"> ${esc(c)}</label>`).join('')}</div></label></div>
+    <div class="small muted" id="nuSupHint">Leave SUP unticked for HODs (it holds the supervisors' own appraisals).</div>
     <div id="nuErr" class="err hide" style="margin-top:10px"></div><div id="nuOk" class="info hide" style="margin-top:10px"></div>
     <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="nuC">${t('Close')}</button><button class="btn p" id="nuGo">Create account</button></div>`, box => {
     const q = s => box.querySelector(s);
@@ -1957,9 +2393,13 @@ function userForm(codes) {
     q('#nuC').onclick = () => { closeModal(); render(); };
     q('#nuEmail').oninput = () => { if (!q('#nuName').dataset.touched) q('#nuName').value = (q('#nuEmail').value.split('@')[0] || '').replace(/^./, c => c.toUpperCase()); };
     q('#nuName').oninput = () => q('#nuName').dataset.touched = '1';
+    q('#nuRole').onchange = () => { const st = q('#nuRole').value === 'Staff'; q('#nuStaffL').classList.toggle('hide', !st); q('#nuDeptL').classList.toggle('hide', !['HOD', 'Viewer'].includes(q('#nuRole').value)); q('#nuSupHint').classList.toggle('hide', !['HOD', 'Viewer'].includes(q('#nuRole').value)); };
+    q('#nuStaff').onchange = () => { const x = S.docs.staff[q('#nuStaff').value]; if (x && !q('#nuName').dataset.touched) q('#nuName').value = x.data.short || x.data.name; };
     q('#nuGo').onclick = async () => {
       const err = q('#nuErr'); err.classList.add('hide');
-      const body = {action: 'create', email: q('#nuEmail').value.trim(), display_name: q('#nuName').value.trim(), password: q('#nuPw').value.trim(), role: q('#nuRole').value, depts: [...box.querySelectorAll('.nuD:checked')].map(x => x.value)};
+      const body = {action: 'create', email: q('#nuEmail').value.trim(), display_name: q('#nuName').value.trim(), password: q('#nuPw').value.trim(), role: q('#nuRole').value, depts: [...box.querySelectorAll('.nuD:checked')].map(x => x.value), staff_code: q('#nuStaff').value || null};
+      if (body.role === 'Staff' && !body.staff_code) { err.textContent = 'Choose the staff record. Only staff ticked "Entitled to claims" are listed.'; err.classList.remove('hide'); return; }
+      if (!['HOD', 'Viewer'].includes(body.role)) body.depts = [];
       if (!body.email) { err.textContent = 'Type an email or username.'; err.classList.remove('hide'); return; }
       if (body.role === 'HOD' && !body.depts.length) { err.textContent = 'Tick at least one department for a HOD.'; err.classList.remove('hide'); return; }
       q('#nuGo').disabled = true;

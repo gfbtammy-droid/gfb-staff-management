@@ -16,7 +16,9 @@ create table if not exists public.app_users (
 );
 alter table public.app_users drop constraint if exists app_users_role_chk;
 alter table public.app_users add constraint app_users_role_chk
-  check (role in ('Admin','HOD','Viewer','Pending'));
+  check (role in ('Admin','HOD','Viewer','Finance','Staff','Pending'));
+-- Staff logins are linked to one staff record (for claims). Finance sees claims only.
+alter table public.app_users add column if not exists staff_code text;
 
 create or replace function public.app_role() returns text
 language sql stable security definer set search_path = public as $$
@@ -27,6 +29,11 @@ $$;
 create or replace function public.app_depts() returns text[]
 language sql stable security definer set search_path = public as $$
   select coalesce((select depts from app_users where uid = auth.uid() and active), '{}')
+$$;
+
+create or replace function public.app_staff() returns text
+language sql stable security definer set search_path = public as $$
+  select (select staff_code from app_users where uid = auth.uid() and active)
 $$;
 
 -- new sign-in account -> app_users row. Only tammyng@gfbfood.com becomes Admin automatically; everyone else starts as Pending
@@ -64,6 +71,8 @@ create unique index docs_appraisal_uq on public.docs ((data->>'staff'), (data->>
 drop index if exists docs_scorecard_uq;
 create unique index docs_scorecard_uq on public.docs (dept, (data->>'month')) where coll = 'scorecard';
 drop index if exists docs_capa_no_uq;
+drop index if exists public.docs_claim_no_uq;
+create unique index docs_claim_no_uq on public.docs ((data->>'no')) where coll = 'claim';
 create unique index docs_capa_no_uq on public.docs ((data->>'no')) where coll = 'capa';
 
 create table if not exists public.tombstones (
@@ -112,13 +121,20 @@ drop policy if exists docs_read on public.docs;
 create policy docs_read on public.docs for select to authenticated
   using (
     public.app_role() = 'Admin'
-    or (public.app_role() in ('HOD','Viewer')
+    -- HOD / Viewer: own departments, never staff claims
+    or (public.app_role() in ('HOD','Viewer') and coll <> 'claim'
         and (coll in ('config','dept') or dept = any(public.app_depts())))
+    -- Finance: claims and the claim settings only (no appraisals, show cause, vaccine or training)
+    or (public.app_role() = 'Finance' and (coll in ('claim','dept') or (coll = 'config' and id = 'claims')))
+    -- Staff: own claims and the claim settings only
+    or (public.app_role() = 'Staff' and ((coll = 'claim' and data->>'staffCode' = public.app_staff())
+                                         or (coll = 'config' and id = 'claims')))
   );
 
 drop policy if exists tomb_read on public.tombstones;
 create policy tomb_read on public.tombstones for select to authenticated
-  using (public.app_role() <> 'Pending');
+  using (public.app_role() in ('Admin','HOD','Viewer')
+         or (public.app_role() in ('Finance','Staff') and coll in ('claim','config','dept')));
 
 drop policy if exists audit_read on public.audit_log;
 create policy audit_read on public.audit_log for select to authenticated
@@ -199,6 +215,173 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- write
+-- ---------------------------------------------------------------- staff claims
+-- One record per receipt (coll 'claim'). Flow: Draft -> Submitted -> Checked (Finance) -> Approved (Admin)
+-- -> Paid (Finance / Admin). Finance / Admin may Return (to staff, for correction) or Reject.
+-- Called only from save_doc. The server decides who may do what, stamps who/when, keeps the history
+-- ('log') and the claim number (CLM-YYMM-NNN). Staff can never change workflow or payment fields.
+create or replace function public.claim_save(p_id text, p_data jsonb, p_base timestamptz)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_role text := app_role();
+  v_me   text := app_staff();
+  v_who  text := (select coalesce(display_name, email) from app_users where uid = auth.uid());
+  v_old docs%rowtype; v_found boolean; v_s docs%rowtype; v_row docs%rowtype;
+  v_d jsonb := coalesce(p_data, '{}'); v_code text; v_os text; v_ns text; v_cat jsonb; v_amt numeric;
+  v_now text := to_char(now() at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM-DD"T"HH24:MI');
+  c_wf constant text[] := array['checkedBy','checkedAt','approvedBy','approvedAt','paidDate','payRef','payMethod','paidBy',
+                                'financeNote','returnReason','accCode','accName','submittedAt','log','no'];
+  c_pay constant text[] := array['status','paidDate','payRef','payMethod','financeNote'];
+begin
+  if v_role not in ('Admin','Finance','Staff') then
+    raise exception 'Tiada kebenaran / You are not allowed to change claims';
+  end if;
+  select * into v_old from docs where coll = 'claim' and id = p_id for update;
+  v_found := found;
+  if v_found and p_base is not null and date_trunc('milliseconds', v_old.updated_at) <> date_trunc('milliseconds', p_base) then
+    raise exception 'CONFLICT: Rekod ini telah diubah oleh orang lain. Muat semula dan cuba lagi / Someone else changed this record. Reload and try again';
+  end if;
+  v_os := case when v_found then coalesce(v_old.data->>'status','Draft') end;
+  v_ns := coalesce(nullif(v_d->>'status',''), 'Draft');
+  if v_ns not in ('Draft','Submitted','Checked','Approved','Paid','Returned','Rejected') then
+    raise exception 'Status tidak sah / Unknown status %', v_ns;
+  end if;
+
+  -- whose claim
+  if v_role = 'Staff' then
+    if v_me is null then
+      raise exception 'Akaun anda belum dipautkan kepada rekod staf. Hubungi HR / Your login is not linked to a staff record. Please ask HR';
+    end if;
+    if v_found and v_old.data->>'staffCode' is distinct from v_me then
+      raise exception 'Ini bukan tuntutan anda / This is not your claim';
+    end if;
+    v_code := v_me;
+  elsif v_found and v_role <> 'Admin' then
+    v_code := v_old.data->>'staffCode';
+  else
+    v_code := coalesce(nullif(v_d->>'staffCode',''), v_old.data->>'staffCode');
+  end if;
+  select * into v_s from docs where coll = 'staff' and id = coalesce(v_code,'');
+  if not found then raise exception 'Staf tidak dijumpai / Staff record not found'; end if;
+
+  -- who may do what
+  if v_role = 'Staff' then
+    if coalesce(v_s.data->>'claims','false') <> 'true' or coalesce(v_s.data->>'active','true') = 'false' then
+      raise exception 'Anda tidak layak membuat tuntutan. Hubungi HR / You are not entitled to claims. Please ask HR';
+    end if;
+    if v_found and v_os not in ('Draft','Submitted','Returned') then
+      raise exception 'Tuntutan ini sedang diproses dan tidak boleh diubah / This claim is being processed and can no longer be changed';
+    end if;
+    if v_ns not in ('Draft','Submitted') then
+      raise exception 'Hanya Kewangan / HR boleh mengubah status / Only Finance or HR can change the status';
+    end if;
+    -- staff never set workflow fields: keep the stored ones
+    v_d := v_d - c_wf;
+    if v_found then
+      v_d := v_d || coalesce((select jsonb_object_agg(k, v) from jsonb_each(v_old.data) x(k, v) where k = any(c_wf)), '{}');
+    end if;
+  elsif v_role = 'Finance' then
+    if not v_found then
+      raise exception 'Tuntutan dihantar oleh staf sendiri / Claims are submitted by the staff themselves';
+    end if;
+    if v_ns = 'Approved' and v_os <> 'Approved' then
+      raise exception 'Hanya Admin boleh meluluskan / Only Admin can approve claims';
+    end if;
+    if v_ns = 'Draft' then raise exception 'Status tidak sah / Finance cannot set a claim back to draft'; end if;
+    if v_os in ('Approved','Paid','Rejected') then
+      if v_os = 'Paid' and v_ns <> 'Paid' or v_os = 'Rejected' and v_ns <> 'Rejected' or v_os = 'Approved' and v_ns not in ('Approved','Paid') then
+        raise exception 'Hanya Admin boleh membuka semula / Only Admin can reopen this claim';
+      end if;
+      -- after approval Finance only records the payment
+      v_d := (v_old.data - c_pay) || coalesce((select jsonb_object_agg(k, v) from jsonb_each(v_d) x(k, v) where k = any(c_pay)), '{}');
+    end if;
+  end if;
+  v_d := v_d - 'log';
+  if v_found then v_d := v_d || jsonb_build_object('log', coalesce(v_old.data->'log','[]'::jsonb)); end if;
+
+  -- claim type, amount, receipt
+  select c into v_cat from docs d, jsonb_array_elements(coalesce(d.data->'cats','[]')) c
+   where d.coll = 'config' and d.id = 'claims' and c->>'name' = v_d->>'category' limit 1;
+  begin v_amt := nullif(v_d->>'amount','')::numeric; exception when others then raise exception 'Amaun tidak sah / Amount is not a number'; end;
+  -- mileage: km x the rate set by Admin (Settings > Claim types); never typed by the staff
+  if coalesce((v_cat->>'mileage')::boolean, false) and nullif(v_d->>'km','') is not null then
+    declare v_rate numeric := (select nullif(data->>'mileageRate','')::numeric from docs where coll = 'config' and id = 'claims');
+            v_km numeric;
+    begin
+      begin v_km := (v_d->>'km')::numeric; exception when others then raise exception 'Jarak km tidak sah / Distance (km) is not a number'; end;
+      if v_rate is not null then
+        v_amt := round(v_km * v_rate, 2);
+        v_d := v_d || jsonb_build_object('amount', v_amt, 'rate', v_rate);
+      end if;
+    end;
+  end if;
+  if v_ns <> 'Draft' and v_ns <> 'Rejected' then
+    if v_cat is null then raise exception 'Pilih jenis tuntutan / Choose the claim type'; end if;
+    if coalesce(v_amt,0) <= 0 then raise exception 'Masukkan amaun / Enter the amount (RM)'; end if;
+    if coalesce(v_d->>'expenseDate','') !~ '^\d{4}-\d{2}-\d{2}$' then raise exception 'Masukkan tarikh perbelanjaan / Enter the expense date'; end if;
+    if (v_d->>'expenseDate')::date > (now() at time zone 'Asia/Kuala_Lumpur')::date then
+      raise exception 'Tarikh perbelanjaan tidak boleh pada masa depan / The expense date cannot be in the future';
+    end if;
+    if coalesce(v_d->>'receipt','') = '' and coalesce((v_cat->>'noReceipt')::boolean, false) = false then
+      raise exception 'Lampirkan gambar resit / Attach a photo of the receipt';
+    end if;
+  end if;
+  if v_role = 'Staff' and v_cat is not null and jsonb_array_length(coalesce(v_s.data->'claimCats','[]')) > 0
+     and not (v_s.data->'claimCats' ? (v_cat->>'name')) then
+    raise exception 'Anda tidak layak untuk jenis tuntutan ini / You are not entitled to this claim type: %', v_cat->>'name';
+  end if;
+  if coalesce(v_d->>'receipt','') <> '' and v_d->>'receipt' not like 'claims/' || v_code || '/%' then
+    raise exception 'Fail resit tidak sah / Receipt file does not belong to this staff';
+  end if;
+  if v_role = 'Staff' or coalesce(v_d->>'accCode','') = '' then
+    v_d := v_d || jsonb_build_object('accCode', v_cat->>'acc', 'accName', v_cat->>'accName');
+  end if;
+  if v_ns = 'Paid' and coalesce(v_d->>'paidDate','') !~ '^\d{4}-\d{2}-\d{2}$' then
+    raise exception 'Masukkan tarikh bayaran / Enter the payment date';
+  end if;
+  if v_ns in ('Returned','Rejected') and v_ns is distinct from v_os and coalesce(trim(v_d->>'returnReason'),'') = '' then
+    raise exception 'Nyatakan sebab / Give the reason so the staff knows what to do';
+  end if;
+
+  -- server stamps and history
+  v_d := v_d || jsonb_build_object('staffCode', v_code, 'staffName', v_s.data->>'name', 'position', v_s.data->>'position', 'status', v_ns);
+  if v_ns is distinct from v_os then
+    if v_ns = 'Submitted' then v_d := (v_d - 'returnReason') || jsonb_build_object('submittedAt', v_now); end if;
+    if v_ns = 'Checked'  then v_d := v_d || jsonb_build_object('checkedBy', v_who, 'checkedAt', v_now); end if;
+    if v_ns = 'Approved' then v_d := v_d || jsonb_build_object('approvedBy', v_who, 'approvedAt', v_now); end if;
+    if v_ns = 'Paid'     then v_d := v_d || jsonb_build_object('paidBy', v_who); end if;
+    if not (v_ns = 'Draft' and v_os is null) then
+      v_d := v_d || jsonb_build_object('log', coalesce(v_d->'log','[]'::jsonb) || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+               's', v_ns, 'at', v_now, 'by', v_who,
+               'note', case when v_ns in ('Returned','Rejected') then v_d->>'returnReason'
+                            when v_ns = 'Paid' then concat_ws(' ', v_d->>'payMethod', v_d->>'payRef') end))));
+    end if;
+  end if;
+  if v_found then
+    v_d := v_d || jsonb_build_object('no', v_old.data->>'no');
+  else
+    v_d := v_d || jsonb_build_object('no', (
+      select 'CLM-' || ym || '-' || lpad((coalesce(max(substring(d.data->>'no' from '-([0-9]+)$')::int), 0) + 1)::text, 3, '0')
+      from (select to_char(now() at time zone 'Asia/Kuala_Lumpur','YYMM') as ym) y
+      left join docs d on d.coll = 'claim' and d.data->>'no' like 'CLM-' || y.ym || '-%'
+      group by ym));
+  end if;
+  v_d := v_d || jsonb_build_object('updatedBy', v_who);
+
+  if v_found then
+    update docs set dept = v_s.dept, data = v_d, seq = nextval('docs_seq'), updated_at = clock_timestamp(), updated_by = auth.uid()
+     where coll = 'claim' and id = p_id returning * into v_row;
+  else
+    insert into docs(coll, id, dept, data, updated_at, updated_by)
+    values ('claim', p_id, v_s.dept, v_d, clock_timestamp(), auth.uid()) returning * into v_row;
+    delete from tombstones where coll = 'claim' and id = p_id;
+  end if;
+  return jsonb_build_object('coll',v_row.coll,'id',v_row.id,'dept',v_row.dept,'data',v_row.data,'seq',v_row.seq,'updated_at',v_row.updated_at);
+exception
+  when unique_violation then
+    raise exception 'Nombor tuntutan bertembung, tekan Simpan sekali lagi / Claim number clash, press Save again';
+end $$;
+
 create or replace function public.save_doc(p_coll text, p_id text, p_dept text, p_data jsonb,
                                            p_base timestamptz default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -210,6 +393,7 @@ declare
   v_row docs%rowtype;
   v_dept text := p_dept;
 begin
+  if p_coll = 'claim' then return public.claim_save(p_id, p_data, p_base); end if;
   if v_role not in ('Admin','HOD') then
     raise exception 'Tiada kebenaran menyimpan / You are not allowed to save records';
   end if;
@@ -302,7 +486,13 @@ end $$;
 create or replace function public.delete_doc(p_coll text, p_id text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if app_role() <> 'Admin' then
+  if p_coll = 'claim' and app_role() = 'Staff' then
+    -- staff may withdraw their own claim until Finance starts checking it
+    if not exists (select 1 from docs where coll = 'claim' and id = p_id and data->>'staffCode' = app_staff()
+                   and coalesce(data->>'status','Draft') in ('Draft','Submitted','Returned')) then
+      raise exception 'Tuntutan ini tidak boleh dipadam lagi / This claim is already being processed and cannot be deleted';
+    end if;
+  elsif app_role() <> 'Admin' then
     raise exception 'Hanya Admin boleh memadam / Only Admin can delete';
   end if;
   delete from docs where coll = p_coll and id = p_id;
@@ -318,7 +508,7 @@ begin
   if app_role() <> 'Admin' then raise exception 'Hanya Admin / Admin only'; end if;
   perform set_config('app.skip_audit','on', true);
   for r in select * from jsonb_array_elements(p_rows) loop
-    if r->>'coll' not in ('staff','appraisal','scorecard','capa','dept','config','health','training') then
+    if r->>'coll' not in ('staff','appraisal','scorecard','capa','dept','config','health','training','claim') then
       raise exception 'Unknown record type %', r->>'coll';
     end if;
     if p_overwrite then
@@ -336,22 +526,27 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- user admin
-create or replace function public.set_user(p_uid uuid, p_role text, p_depts text[], p_name text, p_active boolean)
+drop function if exists public.set_user(uuid,text,text[],text,boolean);
+create or replace function public.set_user(p_uid uuid, p_role text, p_depts text[], p_name text, p_active boolean, p_staff text default null)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if app_role() <> 'Admin' then raise exception 'Hanya Admin / Admin only'; end if;
-  if p_role not in ('Admin','HOD','Viewer','Pending') then raise exception 'Peranan tidak sah / Unknown role %', p_role; end if;
+  if p_role not in ('Admin','HOD','Viewer','Finance','Staff','Pending') then raise exception 'Peranan tidak sah / Unknown role %', p_role; end if;
+  if p_role = 'Staff' and not exists (select 1 from docs where coll = 'staff' and id = coalesce(p_staff,'')) then
+    raise exception 'Pilih rekod staf untuk akaun Staf / Choose the staff record this Staff login belongs to';
+  end if;
   if exists (select 1 from unnest(coalesce(p_depts,'{}')) x where not exists (select 1 from docs d where d.coll = 'dept' and d.id = x)) then
     raise exception 'Jabatan tidak sah / Unknown department in %', p_depts;
   end if;
   if p_uid = auth.uid() and (p_role <> 'Admin' or not p_active) then
     raise exception 'Anda tidak boleh membuang akses Admin anda sendiri / You cannot remove your own Admin access';
   end if;
-  update app_users set role = p_role, depts = coalesce(p_depts,'{}'), display_name = nullif(trim(p_name),''), active = p_active
+  update app_users set role = p_role, depts = case when p_role in ('HOD','Viewer') then coalesce(p_depts,'{}') else '{}' end,
+         display_name = nullif(trim(p_name),''), active = p_active, staff_code = nullif(trim(coalesce(p_staff,'')),'')
    where uid = p_uid;
   insert into audit_log(uid, email, coll, doc_id, action, after)
   values (auth.uid(), (select email from app_users where uid = auth.uid()), 'user', p_uid::text, 'set_user',
-          jsonb_build_object('role',p_role,'depts',p_depts,'name',p_name,'active',p_active));
+          jsonb_build_object('role',p_role,'depts',p_depts,'name',p_name,'active',p_active,'staff',p_staff));
 end $$;
 
 create or replace function public.log_access(p_event text, p_device text)
@@ -377,13 +572,34 @@ revoke execute on function public.admin_list(text,int) from public, anon;
 grant execute on function public.admin_list(text,int) to authenticated;
 
 revoke execute on function public.save_doc(text,text,text,jsonb,timestamptz), public.delete_doc(text,text),
-  public.import_docs(jsonb,boolean), public.set_user(uuid,text,text[],text,boolean),
+  public.import_docs(jsonb,boolean), public.set_user(uuid,text,text[],text,boolean,text),
   public.log_access(text,text), public.get_changes(bigint) from public, anon;
 grant execute on function public.save_doc(text,text,text,jsonb,timestamptz), public.delete_doc(text,text),
-  public.import_docs(jsonb,boolean), public.set_user(uuid,text,text[],text,boolean),
-  public.log_access(text,text), public.get_changes(bigint), public.app_role(), public.app_depts() to authenticated;
+  public.import_docs(jsonb,boolean), public.set_user(uuid,text,text[],text,boolean,text),
+  public.log_access(text,text), public.get_changes(bigint), public.app_role(), public.app_depts(), public.app_staff() to authenticated;
+revoke execute on function public.claim_save(text,jsonb,timestamptz) from public, anon, authenticated;
 
 -- trigger functions are never called directly
 revoke execute on function public.on_auth_user_created(), public.docs_audit() from public, anon, authenticated;
-revoke execute on function public.app_role(), public.app_depts() from public, anon;
-grant execute on function public.app_role(), public.app_depts() to authenticated;
+revoke execute on function public.app_role(), public.app_depts(), public.app_staff() from public, anon;
+grant execute on function public.app_role(), public.app_depts(), public.app_staff() to authenticated;
+
+-- ---------------------------------------------------------------- default claim types (from the Reimbursement Claim Form master)
+-- Admin can change them in the app (Settings > Claim types). Rates are never hard coded: the mileage rate is set there.
+insert into public.docs(coll, id, data) values ('config', 'claims', jsonb_build_object(
+  'mileageRate', null,
+  'cats', jsonb_build_array(
+    jsonb_build_object('name','Parking & Toll','acc','909011','accName','PARKING AND TOLL','hint','TNG, parking'),
+    jsonb_build_object('name','Petrol Claim','acc','910003','accName','PETROL'),
+    jsonb_build_object('name','Mileage Claim','acc','909019','accName','TRAVELLING','mileage',true,'noReceipt',true,'hint','From / to and km'),
+    jsonb_build_object('name','Travelling Expenses','acc','909019','accName','TRAVELLING','hint','Grab, flight, hotel'),
+    jsonb_build_object('name','Entertainment - Existing Customer','acc','910001','accName','ENTERTAINMENT'),
+    jsonb_build_object('name','Entertainment - Potential Customer','acc','910001','accName','ENTERTAINMENT'),
+    jsonb_build_object('name','Health Cert','acc','901001','accName','ADMINISTRATION FEES'),
+    jsonb_build_object('name','Studio Tools & Consumables','acc','902004','accName','STUDIO TOOLS & CONSUMABLES','hint','Ice cube, milk etc'),
+    jsonb_build_object('name','Staff Refreshment','acc','909016','accName','STAFF REFRESHMENT','hint','Meals'),
+    jsonb_build_object('name','Upkeep of Motor Vehicles','acc','930002','accName','UPKEEP OF MOTOR VEHICLES','hint','Company car e.g. Exora AME5151'),
+    jsonb_build_object('name','Event & Promotion Expenses','acc','902005','accName','EVENT & PROMOTION EXPENSES'),
+    jsonb_build_object('name','Exhibition Expenses','acc','902005','accName','EVENT & PROMOTION EXPENSES')
+  )))
+on conflict (coll, id) do nothing;
