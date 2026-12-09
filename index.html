@@ -2161,17 +2161,15 @@ async function printPV(claims, withReceipts = false) {   // receipt pages left o
   const NAVY = '#1f3864', LBLUE = '#d9e1f2';
   let html = `<style>.pv{border-collapse:collapse;width:100%;font:11.5px Arial,sans-serif}.pv td{border:1px solid #000;padding:4px 7px;height:17px}.pv .n{text-align:right}.pv .c{text-align:center}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pvh td{background:${NAVY};color:#fff;font-weight:700;text-align:center}.sig{width:100%;margin-top:26px;font:11.5px Arial,sans-serif}.sig td{border:0;width:50%;vertical-align:bottom;padding:0}</style>
-  <div style="font:800 20px Arial,sans-serif;margin-bottom:4px">PAYMENT VOUCHER</div>
-  <div style="font:10px/1.4 Arial,sans-serif;margin-bottom:12px"><b style="font-size:13px">${GFB_CO.name} ${GFB_CO.reg}</b><br>${GFB_CO.addr}<br>${GFB_CO.web} &nbsp;Email : ${GFB_CO.email}<br>Tel / Fax : ${GFB_CO.tel}<br>SALES TAX REG NO. ${GFB_CO.sst}</div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px"><div style="font:800 20px Arial,sans-serif">PAYMENT VOUCHER</div>
+  <div style="font:10px/1.4 Arial,sans-serif;text-align:right"><b style="font-size:13px">${GFB_CO.name} ${GFB_CO.reg}</b><br>${GFB_CO.addr}<br>${GFB_CO.web} &nbsp;Email : ${GFB_CO.email}<br>Tel / Fax : ${GFB_CO.tel}<br>SALES TAX REG NO. ${GFB_CO.sst}</div></div>
   <div style="font:700 11.5px Arial,sans-serif;margin-bottom:6px">No: ${esc(refs)}</div>
   <div style="display:flex;justify-content:space-between;font:700 11.5px Arial,sans-serif;margin-bottom:4px"><span>Remarks: ${esc(x0.staffName)} - STAFF CLAIM</span><span>Date : ${esc(date)}</span></div>
   <table class="pv"><tr class="pvh"><td>Description</td><td style="width:26%">Amount (RM)</td></tr>
   <tr><td>STAFF CLAIM @ Month ${esc(ym)}</td><td class="n" style="color:#1f3fa8">${fmt(total)}</td></tr>
-  ${'<tr><td></td><td></td></tr>'.repeat(3)}
+  ${'<tr><td></td><td></td></tr>'.repeat(2)}
   <tr style="background:${LBLUE};font-weight:700"><td class="c">TOTAL</td><td class="n">${fmt(total)}</td></tr></table>
-  ${(() => { const b = bankOf(x0.staffCode); return `<table class="pv" style="margin-top:8px"><tr><td style="width:24%"><b>Pay to</b></td><td>${b ? `<b>${esc(b.holder)}</b>` : '<span style="color:#c0405a">Bank details not recorded</span>'}</td></tr>
-    <tr><td><b>Bank</b></td><td>${esc(b ? b.bankName : '')}</td></tr><tr><td><b>Account no.</b></td><td>${esc(b ? b.accountNo : '')}</td></tr>
-    ${x0.payMethod ? `<tr><td><b>Paid by</b></td><td>${esc(x0.payMethod)}</td></tr>` : ''}</table>`; })()}
+  ${(() => { const b = bankOf(x0.staffCode); return `<table class="pv" style="margin-top:8px"><tr><td style="width:24%"><b>Bank details</b></td><td>${b ? `<b>${esc(b.bankName)} ${esc(b.accountNo)}</b>` : '<span style="color:#c0405a">Bank details not recorded</span>'}</td></tr></table>`; })()}
   <table class="sig"><tr><td style="height:46px"></td><td></td></tr><tr>
     <td><div style="border-top:1px solid #000;width:45%;padding-top:4px"><b>Issued By</b><br>${esc(x0.paidBy || (S.me && S.me.display_name) || '')}</div></td>
     <td><div style="border-top:1px solid #000;width:45%;margin-left:auto;padding-top:4px;text-align:center"><b>Approved By</b><br>&nbsp;</div></td></tr></table>
