@@ -2170,7 +2170,11 @@ async function printPV(claims, withReceipts = true) {
   ${'<tr><td colspan="2"></td><td></td></tr>'.repeat(blankRows)}
   <tr><td colspan="2" style="text-align:right;font-weight:700">TOTAL</td><td class="n" style="font-weight:700;border-top:2px solid #000">${fmt(total)}</td></tr></table>
   <table class="pv" style="border-top:0"><tr><td style="height:80px;vertical-align:top;width:50%"><b>Issued By</b><br><br><br><br>${esc(x0.paidBy || (S.me && S.me.display_name) || '')}</td><td style="vertical-align:top;width:50%"><b>Approved By</b><br><br><br><br>${esc([...new Set(xs.map(c => c.approvedBy).filter(Boolean))].join(', '))}</td></tr></table>
-  <div style="font-size:9.5px;color:#555;margin-top:6px">Claims checked by ${esc([...new Set(xs.map(c => c.checkedBy).filter(Boolean))].join(', ') || '-')}. Receipts are attached on the following page(s) and kept in GFB Staff Management.</div>`;
+  <div style="font-size:9.5px;color:#555;margin-top:6px">Claims checked by ${esc([...new Set(xs.map(c => c.checkedBy).filter(Boolean))].join(', ') || '-')}. Receipts are attached on the following page(s) and kept in GFB Staff Management.</div>
+  <div style="font:700 12px Arial,sans-serif;margin:14px 0 4px">Claim summary</div>
+  <table class="pv" style="font-size:10.5px"><tr style="background:#eee;font-weight:700"><td style="width:4%">No</td><td style="width:13%">Claim no</td><td style="width:10%">Date</td><td>Claim type</td><td>Paid to / details</td><td>Purpose</td><td style="width:9%">Acc code</td><td class="n" style="width:11%">Amount (RM)</td></tr>
+  ${xs.slice().sort((a, b) => (a.expenseDate || '').localeCompare(b.expenseDate || '')).map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c.no)}</td><td>${dmy(c.expenseDate)}</td><td>${esc(c.category)}</td><td>${esc(claimWhat(c))}${c.km ? ` (${esc(c.km)} km)` : ''}${fxText(c) ? ` (${esc(fxText(c))})` : ''}</td><td>${esc(c.purpose || '')}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td></tr>`).join('')}
+  <tr style="font-weight:700"><td colspan="7" style="text-align:right">Total · ${xs.length} claim(s)</td><td class="n">${fmt(total)}</td></tr></table>`;
   if (withReceipts) {
     const parts = [];
     for (const c of xs) {
