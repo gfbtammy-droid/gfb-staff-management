@@ -1827,6 +1827,8 @@ VIEWS.reports = function () {
 // One record per receipt. Staff submit from their phone; Finance checks and pays; Admin (HR) approves.
 // Who may do what is decided by the database (claim_save); the screens only show the matching buttons.
 const CLAIM_ST = ['Draft', 'Submitted', 'Checked', 'Approved', 'Paid', 'Returned', 'Rejected'];
+const CURRENCIES = ['MYR', 'USD', 'SGD', 'EUR', 'GBP', 'AUD', 'CNY', 'HKD', 'JPY', 'THB', 'IDR', 'VND', 'PHP', 'INR', 'KZT', 'AED', 'SAR'];
+const fxText = c => c.currency && c.currency !== 'MYR' && c.origAmount != null && c.origAmount !== '' ? `${c.currency} ${fmt(+c.origAmount)}` : '';
 const PAY_METHODS = ['Bank transfer', 'With salary (payroll)', 'Cash', 'Cheque'];
 const L = (en, bm) => LANG === 'bm' ? bm : en;
 const claimCfg = () => (S.docs.config.claims || {}).data || {cats: []};
@@ -1877,7 +1879,7 @@ VIEWS.myclaims = function () {
     <div class="row" style="margin-bottom:10px"><select class="in" style="width:auto" id="mcY">${years.map(y => `<option ${MCF.year === y ? 'selected' : ''}>${y}</option>`).join('')}<option value="" ${!MCF.year ? 'selected' : ''}>${L('All years', 'Semua tahun')}</option></select><span class="sp"></span><span class="small muted">${list.length} ${L('claim(s)', 'tuntutan')}</span></div>
     ${list.length ? list.map(c => `<div class="mclaim" data-cl="${esc(c.id)}">
       <div class="row"><b>${esc(c.category || L('(no type yet)', '(belum pilih jenis)'))}</b><span class="sp"></span><b>${rm(+c.amount || 0)}</b></div>
-      <div class="small muted">${dmy(c.expenseDate)}${claimWhat(c) ? ' · ' + esc(claimWhat(c)) : ''}</div>
+      <div class="small muted">${dmy(c.expenseDate)}${claimWhat(c) ? ' · ' + esc(claimWhat(c)) : ''}${fxText(c) ? ' · ' + esc(fxText(c)) : ''}</div>
       <div class="row" style="margin-top:6px">${claimChip(c.status)}<span class="small ${c.status === 'Returned' || c.status === 'Rejected' ? 'b' : 'muted'}">${esc(claimStatusText(c))}</span></div>
       <div class="small muted" style="margin-top:2px">${esc(c.no || '')}</div></div>`).join('')
       : `<div class="card muted">${L('No claims yet. Tap the button above, take a photo of the receipt and the form fills itself.', 'Tiada tuntutan lagi. Tekan butang di atas, ambil gambar resit dan borang akan diisi sendiri.')}</div>`}`;
@@ -1937,6 +1939,9 @@ function claimDialog(id) {
       <label class="f"><span>${L('Amount (RM)', 'Amaun (RM)')} *</span><input class="in" type="number" step="0.01" min="0" inputmode="decimal" id="clAmt" value="${c.amount != null && c.amount !== '' ? (+c.amount).toFixed(2) : ''}" ${roF}><span class="small muted" id="clAmtHint"></span></label>
       <label class="f"><span>${L('Paid to (shop / company)', 'Dibayar kepada (kedai / syarikat)')}</span><input class="in" id="clMer" value="${esc(c.merchant || '')}" ${ro}></label></div>
     <div class="grid g2">
+      <label class="f"><span>${L('Currency on receipt', 'Mata wang pada resit')}</span><select class="in" id="clCur" ${ro}>${[...new Set([...CURRENCIES, c.currency || 'MYR'])].map(x => `<option ${(c.currency || 'MYR') === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label class="f"><span>${L('Amount in that currency (reference only)', 'Amaun dalam mata wang itu (rujukan sahaja)')}</span><input class="in" type="number" step="0.01" min="0" inputmode="decimal" id="clOrig" value="${c.origAmount != null && c.origAmount !== '' ? esc(c.origAmount) : ''}" ${ro} placeholder="${L('e.g. USD 19.99', 'cth. USD 19.99')}"><span class="small muted">${L('The claim is paid in RM: put the RM amount you were charged (card / bank statement) in Amount (RM).', 'Tuntutan dibayar dalam RM: masukkan amaun RM yang dicaj (penyata kad / bank) dalam Amaun (RM).')}</span></label></div>
+    <div class="grid g2">
       <label class="f"><span>${L('Receipt no.', 'No. resit')}</span><input class="in" id="clRno" value="${esc(c.receiptNo || '')}" ${ro}></label>
       <label class="f"><span>${L('What was bought', 'Barang / perkhidmatan')}</span><input class="in" id="clDesc" value="${esc(c.description || '')}" ${ro}></label></div>
     <label class="f"><span>${L('Purpose (what it was for)', 'Tujuan')} *</span><textarea class="in" id="clPur" rows="2" placeholder="${L('e.g. Demo sampling at Lotus Puchong, toll to customer in Jasin', 'cth. Demo sampling di Lotus Puchong, tol ke pelanggan di Jasin')}" ${ro}>${esc(c.purpose || '')}</textarea></label>
@@ -1970,6 +1975,8 @@ function claimDialog(id) {
       if (finEdit && !staffSide && q('#clAcc') && cat.acc && q('#clCat').value !== c.category) { q('#clAcc').value = cat.acc; q('#clAccN').value = cat.accName || ''; }
     };
     q('#clCat').onchange = syncCat; q('#clKm').oninput = syncCat; syncCat(); showReceipt();
+    const syncCur = () => { const myr = q('#clCur').value === 'MYR'; q('#clOrig').closest('label').style.opacity = myr ? .45 : 1; if (myr && claimantEdit) q('#clOrig').value = ''; q('#clOrig').disabled = myr || !claimantEdit; };
+    q('#clCur').onchange = syncCur; syncCur();
     const f = q('#clFile');
     if (f) f.onchange = async () => {
       const file = f.files[0]; if (!file) return; err('');
@@ -1989,10 +1996,15 @@ function claimDialog(id) {
         fill('#clDate', r.date && r.date <= todayISO() ? r.date : null); if (r.date && r.date > todayISO()) notes.push(L(`date read as ${dmy(r.date)} (future), please check`, `tarikh dibaca ${dmy(r.date)} (masa depan), sila semak`));
         const foreign = r.currency && r.currency !== 'MYR';
         if (!q('#clAmt').readOnly && !foreign) fill('#clAmt', r.total != null ? (+r.total).toFixed(2) : null);
-        if (foreign) notes.push(L(`receipt is in ${r.currency} ${r.total}: enter the RM amount you actually paid`, `resit dalam ${r.currency} ${r.total}: masukkan amaun RM yang dibayar`));
+        if (foreign) {
+          const cur = String(r.currency).toUpperCase(); const sel = q('#clCur');
+          if (![...sel.options].some(o => o.value === cur)) sel.add(new Option(cur, cur));
+          sel.value = cur; syncCur(); if (r.total != null) q('#clOrig').value = (+r.total).toFixed(2);
+          notes.push(L(`receipt is in ${cur} ${r.total}: enter the RM amount you were actually charged in Amount (RM)`, `resit dalam ${cur} ${r.total}: masukkan amaun RM yang sebenarnya dicaj dalam Amaun (RM)`));
+        }
         fill('#clMer', r.merchant); fill('#clRno', r.receipt_no); fill('#clDesc', r.description);
         if (r.trip_from) fill('#clFrom', r.trip_from); if (r.trip_to) fill('#clTo', r.trip_to);
-        c.currency = r.currency || 'MYR'; c.origAmount = foreign ? r.total : null; c.sst = r.sst ?? null; c.aiNotes = notes; c.ai = true;
+        c.sst = r.sst ?? null; c.aiNotes = notes; c.ai = true;
         ai.className = notes.length ? 'note' : 'info';
         ai.innerHTML = `✨ <b>${L('Filled from the receipt. Please check every field before you submit.', 'Diisi daripada resit. Sila semak setiap ruangan sebelum hantar.')}</b>${notes.length ? '<br>' + notes.map(esc).join('<br>') : ''}`;
       } catch (e) { ai.className = 'err'; ai.textContent = L('Upload failed: ', 'Gagal memuat naik: ') + errMsg(e); }
@@ -2002,7 +2014,8 @@ function claimDialog(id) {
       const o = {...c};
       if (!doc && !staffSide) o.staffCode = code();
       if (claimantEdit) Object.assign(o, {expenseDate: q('#clDate').value, from: q('#clFrom').value.trim(), to: q('#clTo').value.trim(), km: q('#clKm').value === '' ? null : +q('#clKm').value,
-        merchant: q('#clMer').value.trim(), receiptNo: q('#clRno').value.trim(), description: q('#clDesc').value.trim(), purpose: q('#clPur').value.trim()});
+        merchant: q('#clMer').value.trim(), receiptNo: q('#clRno').value.trim(), description: q('#clDesc').value.trim(), purpose: q('#clPur').value.trim(),
+        currency: q('#clCur').value || 'MYR', origAmount: q('#clCur').value !== 'MYR' && q('#clOrig').value !== '' ? Math.round(+q('#clOrig').value * 100) / 100 : null});
       if (claimantEdit || finEdit) Object.assign(o, {category: q('#clCat').value, amount: q('#clAmt').value === '' ? null : Math.round(+q('#clAmt').value * 100) / 100});
       if (!staffSide && q('#clAcc') && !q('#clAcc').disabled) Object.assign(o, {accCode: q('#clAcc').value.trim(), accName: q('#clAccN').value.trim()});
       if (!staffSide && q('#clFin') && !q('#clFin').disabled) o.financeNote = q('#clFin').value.trim();
@@ -2289,7 +2302,7 @@ VIEWS.claims = function () {
         <span class="sp"></span><button class="btn sm" id="cfZip" title="Selected claims, or the whole list if none selected">⬇ Receipts (ZIP)</button><button class="btn sm" id="cfCsv">${t('Export CSV')}</button></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th class="nosort"><input type="checkbox" id="cbAll" ${list.length && sel.length === list.length ? 'checked' : ''}></th><th>Claim no</th><th>Submitted</th><th>Staff</th><th>Dept</th><th>Type</th><th>Expense date</th><th>Paid to / details</th><th>Acc code</th><th class="n">Amount (RM)</th><th>Status</th><th>Receipt</th></tr></thead><tbody>
       ${list.map(c => `<tr class="click" data-cid="${esc(c.id)}"><td data-nc="1"><input type="checkbox" data-sel="${esc(c.id)}" ${CLF.sel.has(c.id) ? 'checked' : ''}></td><td>${esc(c.no)}</td><td>${dmy((c.submittedAt || '').slice(0, 10))}</td><td>${esc(c.staffName)}</td><td>${esc(c.dept)}</td><td>${esc(c.category)}</td><td>${dmy(c.expenseDate)}</td>
-        <td class="small">${esc(claimWhat(c))}${c.purpose ? `<div class="muted">${esc(c.purpose)}</div>` : ''}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td>
+        <td class="small">${esc(claimWhat(c))}${fxText(c) ? ` <span class="chip" title="Foreign amount, reference only">${esc(fxText(c))}</span>` : ''}${c.purpose ? `<div class="muted">${esc(c.purpose)}</div>` : ''}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td>
         <td>${claimChip(c.status)}${c.status === 'Paid' ? `<div class="small muted">${dmy(c.paidDate)} ${esc(c.payRef || '')}</div>` : ''}</td><td data-nc="1">${c.receipt ? `<button class="btn sm" data-rc="${esc(c.receipt)}">View</button>` : '<span class="small muted">none</span>'}</td></tr>`).join('')
       || `<tr><td colspan="12" class="muted">Nothing here.</td></tr>`}</tbody>
       ${list.length ? `<tfoot><tr><td colspan="9">Total · ${list.length} claim(s)</td><td class="n">${fmt(sumAmt(list))}</td><td colspan="2"></td></tr></tfoot>` : ''}</table></div></div>`;
@@ -2320,8 +2333,8 @@ VIEWS.claims = function () {
   $('#cbPv').onclick = () => printPV(sel);
   $('#cfZip').onclick = () => downloadReceipts(sel.length ? sel : list, (CLF.from || '') + (CLF.to ? '_' + CLF.to : '') || todayISO());
 };
-const claimCsv = list => [['Claim no', 'Submitted', 'Employee ID', 'Staff', 'Department', 'Claim type', 'Acc code', 'Acc name', 'Expense date', 'Paid to', 'Receipt no', 'Details', 'Purpose', 'From', 'To', 'Km', 'Amount (RM)', 'Status', 'Checked by', 'Approved by', 'Paid date', 'Paid by', 'Payment ref'],
-  ...list.map(c => [c.no, dmy((c.submittedAt || '').slice(0, 10)), c.staffCode, c.staffName, deptName(c.dept), c.category, c.accCode, c.accName, dmy(c.expenseDate), c.merchant, c.receiptNo, c.description, c.purpose, c.from, c.to, c.km, (+c.amount || 0).toFixed(2), c.status, c.checkedBy, c.approvedBy, dmy(c.paidDate), c.payMethod, c.payRef])];
+const claimCsv = list => [['Claim no', 'Submitted', 'Employee ID', 'Staff', 'Department', 'Claim type', 'Acc code', 'Acc name', 'Expense date', 'Paid to', 'Receipt no', 'Details', 'Purpose', 'From', 'To', 'Km', 'Currency', 'Foreign amount (ref)', 'Amount (RM)', 'Status', 'Checked by', 'Approved by', 'Paid date', 'Paid by', 'Payment ref'],
+  ...list.map(c => [c.no, dmy((c.submittedAt || '').slice(0, 10)), c.staffCode, c.staffName, deptName(c.dept), c.category, c.accCode, c.accName, dmy(c.expenseDate), c.merchant, c.receiptNo, c.description, c.purpose, c.from, c.to, c.km, c.currency || 'MYR', fxText(c) ? (+c.origAmount).toFixed(2) : '', (+c.amount || 0).toFixed(2), c.status, c.checkedBy, c.approvedBy, dmy(c.paidDate), c.payMethod, c.payRef])];
 
 /* ---------- reports (claim summary by account code, staff claim forms) */
 function claimsFor(month, basis, dept) {
@@ -2345,7 +2358,7 @@ function claimSummaryHtml(list) {
     const refs = [...new Set(xs.map(c => c.payRef).filter(Boolean))].join(', ');
     h += `<table><tr><th colspan="8">${esc(x0.staffName)} · ${esc(k)} · ${esc(deptName(x0.dept))}${refs ? ' · Payment ref: ' + esc(refs) : ''}</th></tr>
       <tr><th>Claim no</th><th>Expense date</th><th>Claim type</th><th>Paid to / details</th><th>Purpose</th><th>Acc code</th><th>Status</th><th class="n">Amount (RM)</th></tr>
-      ${xs.map(c => `<tr><td>${esc(c.no)}</td><td>${dmy(c.expenseDate)}</td><td>${esc(c.category)}</td><td>${esc(claimWhat(c))}${c.km ? ` (${esc(c.km)} km)` : ''}</td><td>${esc(c.purpose || '')}</td><td>${esc(c.accCode || '')}</td><td>${esc(c.status)}${c.status === 'Paid' ? ' ' + dmy(c.paidDate) : ''}</td><td class="n">${fmt(+c.amount || 0)}</td></tr>`).join('')}
+      ${xs.map(c => `<tr><td>${esc(c.no)}</td><td>${dmy(c.expenseDate)}</td><td>${esc(c.category)}</td><td>${esc(claimWhat(c))}${c.km ? ` (${esc(c.km)} km)` : ''}${fxText(c) ? ` (${esc(fxText(c))})` : ''}</td><td>${esc(c.purpose || '')}</td><td>${esc(c.accCode || '')}</td><td>${esc(c.status)}${c.status === 'Paid' ? ' ' + dmy(c.paidDate) : ''}</td><td class="n">${fmt(+c.amount || 0)}</td></tr>`).join('')}
       <tr><td colspan="7"><b>Subtotal</b></td><td class="n"><b>${fmt(sumAmt(xs))}</b></td></tr></table>`;
   });
   return h;
@@ -2358,7 +2371,7 @@ function printClaimForm(code, xs, period) {
   outputDoc(letterhead('STAFF CLAIM FORM', period) + `
   <table><tr><td><b>Name:</b> ${esc(x0.staffName)}</td><td><b>Employee ID:</b> ${esc(code)}</td></tr><tr><td><b>Position:</b> ${esc(x0.position || st.position || '')}</td><td><b>Department:</b> ${esc(deptName(x0.dept))}</td></tr></table>
   <table><tr><th>No</th><th>Claim no</th><th>Date</th><th>Claim type</th><th>Paid to / details</th><th>Purpose</th><th>Receipt no</th><th>Acc code</th><th class="n">Amount (RM)</th></tr>
-  ${xs.map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c.no)}</td><td>${dmy(c.expenseDate)}</td><td>${esc(c.category)}</td><td>${esc(claimWhat(c))}${c.km ? ` (${esc(c.km)} km × RM ${fmt(c.rate || claimCfg().mileageRate || 0)})` : ''}</td><td>${esc(c.purpose || '')}</td><td>${esc(c.receiptNo || (c.receipt ? 'attached' : ''))}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td></tr>`).join('')}
+  ${xs.map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c.no)}</td><td>${dmy(c.expenseDate)}</td><td>${esc(c.category)}</td><td>${esc(claimWhat(c))}${c.km ? ` (${esc(c.km)} km × RM ${fmt(c.rate || claimCfg().mileageRate || 0)})` : ''}${fxText(c) ? ` (${esc(fxText(c))})` : ''}</td><td>${esc(c.purpose || '')}</td><td>${esc(c.receiptNo || (c.receipt ? 'attached' : ''))}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td></tr>`).join('')}
   <tr><td colspan="8"><b>Total claimed</b></td><td class="n"><b>${fmt(sumAmt(xs))}</b></td></tr></table>
   <table><tr><td><b>Payment:</b> ${paid ? 'paid on ' + esc(paid) : 'not paid yet'}${refs ? ' · Ref: ' + esc(refs) : ''}${xs[0].payMethod ? ' · ' + esc(xs[0].payMethod) : ''}</td></tr></table>
   <div class="small" style="font-size:10px;color:#555;margin-bottom:8px">Receipts are kept in the GFB Staff Management system with each claim number. I confirm these expenses were incurred for company business and have not been claimed before.</div>
