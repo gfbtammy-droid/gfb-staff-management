@@ -2028,7 +2028,7 @@ function claimDialog(id) {
       if (['Submitted', 'Checked', 'Approved'].includes(status)) { const m = check(o); if (m) { err(m); return; } }
       if (status === 'Submitted') { const d = dupOf(o); if (d.length && !confirm(L(`This looks like a claim you already made (${d.map(x => x.no).join(', ')}, same receipt no. or same date, type and amount). Submit anyway?`, `Ini kelihatan sama dengan tuntutan sedia ada (${d.map(x => x.no).join(', ')}). Hantar juga?`))) return; }
       box.querySelectorAll('#clBtns button').forEach(b => b.disabled = true);
-      try { const r = await save('claim', cid, null, o, doc ? doc.updated_at : null); await finish(r, msg); }
+      try { const r = await save('claim', cid, null, o, doc ? doc.updated_at : null); await finish(r, msg); if (['Returned', 'Rejected'].includes(status) && status !== st) notifyClaim(cid); }
       catch (e) { err(errMsg(e)); box.querySelectorAll('#clBtns button').forEach(b => b.disabled = false); }
     };
     const ask = (title, label, cb, required = true) => { const v = prompt(title + '\n' + label); if (v === null) return; if (required && !v.trim()) { toast(L('A reason is needed.', 'Sebab diperlukan.'), true); return; } cb(v.trim()); };
@@ -2052,6 +2052,24 @@ function claimDialog(id) {
     }
     q('#clBtns').innerHTML = B.map(([idn, label, cls]) => idn === 'sp' ? '<span class="sp"></span>' : `<button class="btn ${cls}" id="${idn}">${esc(label)}</button>`).join('');
     B.forEach(([idn, , , fn]) => { if (fn) q('#' + idn).onclick = fn; });
+  });
+}
+
+/* ---------- email alert to the staff when a claim is returned / rejected */
+async function notifyClaim(id) {
+  let r;
+  try {
+    const {data, error} = await sb.functions.invoke('claim-notify', {body: {id}});
+    if (error) { let m = error.message; try { const j = await error.context.json(); m = j.error || m; } catch (_) {} throw new Error(m); }
+    r = data || {};
+  } catch (e) { toast('Email alert not sent: ' + errMsg(e), true); return; }
+  if (r.ok) { if (!r.already) toast('Email alert sent to ' + (r.to || []).join(', ')); return; }
+  if (r.noRecipient) { toast('No email alert: this staff has no Staff login yet. Please tell him / her directly.', true); return; }
+  const href = `mailto:${encodeURIComponent((r.to || []).join(','))}?subject=${encodeURIComponent(r.subject || '')}&body=${encodeURIComponent(r.text || '')}`;
+  modal(`<h3>Email alert not sent automatically</h3><div class="note">${r.notSetUp ? 'Automatic email is not set up yet (HR needs to add the Microsoft 365 settings in Supabase).' : esc(r.error || 'Unknown error')}</div>
+    <p>The claim is saved as ${esc(S.docs.claim[id] ? S.docs.claim[id].data.status : '')}. You can send the alert from your own email instead; the message is ready:</p>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="nfC">${t('Close')}</button><a class="btn p" id="nfGo" href="${esc(href)}">✉ Open in my email</a></div>`, box => {
+    box.querySelector('#nfC').onclick = closeModal; box.querySelector('#nfGo').addEventListener('click', () => setTimeout(closeModal, 300));
   });
 }
 
