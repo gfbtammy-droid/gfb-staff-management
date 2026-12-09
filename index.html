@@ -157,6 +157,8 @@ table.t th.sortable{cursor:pointer;user-select:none}table.t th.sortable:hover{co
         <button type="button" class="btn sm" id="lgShow" data-t="show">Show</button></div></label>
       <button class="btn p" style="width:100%;justify-content:center;padding:10px" id="lgBtn" data-t="signIn">Sign in</button>
     </form>
+    <div style="text-align:center;margin-top:10px"><a href="#" id="lgForgot" class="small">Forgot password? / Lupa kata laluan?</a></div>
+    <div id="fpBox" class="hide"></div>
     <div class="row small muted" style="margin-top:14px"><a href="guide.html" target="_blank" rel="noopener" id="guideLogin">User guide / Panduan</a><span class="sp"></span><a href="#" id="langLogin">Bahasa Malaysia</a></div>
   </div>
 </div>
@@ -360,9 +362,9 @@ function nav() {
     + `<a href="guide.html?lang=${LANG}&role=${encodeURIComponent(role() === 'Pending' ? 'all' : role())}" target="_blank" rel="noopener"><span>?</span>${esc(t('User guide'))}</a>`;
   const me = S.me || {};
   $('#meBox').innerHTML = `<b>${esc(me.display_name || me.email || '')}</b>${esc(me.role || '')}${me.role === 'HOD' || me.role === 'Viewer' ? ' · ' + esc((me.depts || []).join(', ')) : ''}
-    <div><button id="btnLang">${LANG === 'bm' ? 'English' : 'BM'}</button><button id="btnOut">${esc(t('Sign out'))}</button></div>`;
+    <div><button id="btnLang">${LANG === 'bm' ? 'English' : 'BM'}</button><button id="btnPw">${esc(L('Password', 'Kata laluan'))}</button><button id="btnOut">${esc(t('Sign out'))}</button></div>`;
   $('#btnLang').onclick = () => { LANG = LANG === 'bm' ? 'en' : 'bm'; localStorage.setItem('gfbkpi_lang', LANG); applyStaticLang(); render(); };
-  $('#btnOut').onclick = signOut;
+  $('#btnOut').onclick = signOut; $('#btnPw').onclick = pwDialog;
 }
 function navLimited() {   // Staff and Finance logins: claims only
   const items = role() === 'Staff' ? [['myclaims', L('My claims', 'Tuntutan saya'), '₨']] : [['claims', 'Claims', '₨'], ['reports', 'Reports', '⎙']];
@@ -371,9 +373,9 @@ function navLimited() {   // Staff and Finance logins: claims only
     + `<a href="guide.html?lang=${LANG}&role=${encodeURIComponent(role())}#claims" target="_blank" rel="noopener"><span>?</span>${esc(t('User guide'))}</a>`;
   const me = S.me || {};
   $('#meBox').innerHTML = `<b>${esc(me.display_name || me.email || '')}</b>${esc(me.role === 'Staff' ? L('Staff', 'Staf') : me.role || '')}
-    <div><button id="btnLang">${LANG === 'bm' ? 'English' : 'BM'}</button><button id="btnOut">${esc(t('Sign out'))}</button></div>`;
+    <div><button id="btnLang">${LANG === 'bm' ? 'English' : 'BM'}</button><button id="btnPw">${esc(L('Password', 'Kata laluan'))}</button><button id="btnOut">${esc(t('Sign out'))}</button></div>`;
   $('#btnLang').onclick = () => { LANG = LANG === 'bm' ? 'en' : 'bm'; localStorage.setItem('gfbkpi_lang', LANG); applyStaticLang(); render(); };
-  $('#btnOut').onclick = signOut;
+  $('#btnOut').onclick = signOut; $('#btnPw').onclick = pwDialog;
 }
 const ROLE_VIEWS = {Staff: ['myclaims'], Finance: ['claims', 'reports']};
 function render(keep) {
@@ -2667,9 +2669,107 @@ $('#loginForm').onsubmit = async e => {
   const btn = $('#lgBtn'); btn.disabled = true;
   const {error} = await sb.auth.signInWithPassword({email, password: $('#lgPass').value.trim()});
   btn.disabled = false;
-  if (error) { err.textContent = /invalid login/i.test(error.message) ? (LANG === 'bm' ? 'Nama pengguna atau kata laluan salah. Nama pengguna ialah bahagian sebelum @gfbfood.com (cth. fairuzj). Minta HR set semula kata laluan jika lupa.' : 'Wrong username or password. Your username is the part before @gfbfood.com (e.g. fairuzj). Ask HR to reset your password if you forgot it.') : (LANG === 'bm' ? 'Gagal log masuk: ' : 'Sign-in failed: ') + error.message; err.classList.remove('hide'); return; }
+  if (error) { err.textContent = /invalid login/i.test(error.message) ? (LANG === 'bm' ? 'Nama pengguna atau kata laluan salah. Nama pengguna ialah bahagian sebelum @gfbfood.com (cth. fairuzj). Lupa? Tekan "Lupa kata laluan?" atau minta HR.' : 'Wrong username or password. Your username is the part before @gfbfood.com (e.g. fairuzj). Forgot it? Press "Forgot password?" or ask HR.') : (LANG === 'bm' ? 'Gagal log masuk: ' : 'Sign-in failed: ') + error.message; err.classList.remove('hide'); return; }
   await enter('sign-in');
 };
+/* =================================================================== passwords */
+const PW_MIN = 8;
+function pwCheck(a, b) {
+  if (a.length < PW_MIN) return L(`The new password needs at least ${PW_MIN} characters.`, `Kata laluan baharu sekurang-kurangnya ${PW_MIN} aksara.`);
+  if (a !== b) return L('The two new passwords are not the same.', 'Kedua-dua kata laluan baharu tidak sama.');
+  return '';
+}
+function pwDialog() {   // signed-in user changes own password
+  const me = S.me || {};
+  modal(`<h3>${L('Change my password', 'Tukar kata laluan saya')}</h3><div class="small muted">${esc(me.email || '')}</div>
+    <label class="f"><span>${L('Current password', 'Kata laluan semasa')}</span><input class="in" type="password" id="pwOld" autocomplete="current-password"></label>
+    <label class="f"><span>${L(`New password (at least ${PW_MIN} characters)`, `Kata laluan baharu (sekurang-kurangnya ${PW_MIN} aksara)`)}</span><input class="in" type="password" id="pwNew" autocomplete="new-password"></label>
+    <label class="f"><span>${L('New password again', 'Ulang kata laluan baharu')}</span><input class="in" type="password" id="pwNew2" autocomplete="new-password"></label>
+    <label class="small"><input type="checkbox" id="pwShow"> ${L('Show passwords', 'Tunjuk kata laluan')}</label>
+    <div id="pwE" class="err hide"></div>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="pwC">${t('Cancel')}</button><button class="btn p" id="pwGo">${L('Change password', 'Tukar kata laluan')}</button></div>`, box => {
+    const q = x => box.querySelector(x), E = m => { q('#pwE').textContent = m; q('#pwE').classList.remove('hide'); };
+    q('#pwShow').onchange = e => box.querySelectorAll('input[type=password],input.pwv').forEach(i => { i.type = e.target.checked ? 'text' : 'password'; i.classList.add('pwv'); });
+    q('#pwC').onclick = closeModal;
+    q('#pwGo').onclick = async () => {
+      q('#pwE').classList.add('hide');
+      const old = q('#pwOld').value, nw = q('#pwNew').value, nw2 = q('#pwNew2').value;
+      if (!old) return E(L('Enter your current password.', 'Masukkan kata laluan semasa.'));
+      const bad = pwCheck(nw, nw2); if (bad) return E(bad);
+      if (nw === old) return E(L('The new password must be different from the current one.', 'Kata laluan baharu mesti berbeza daripada yang semasa.'));
+      q('#pwGo').disabled = true;
+      const {error: e1} = await sb.auth.signInWithPassword({email: me.email, password: old});
+      if (e1) { q('#pwGo').disabled = false; return E(L('The current password is wrong.', 'Kata laluan semasa salah.')); }
+      const {error: e2} = await sb.auth.updateUser({password: nw});
+      q('#pwGo').disabled = false;
+      if (e2) return E(L('Could not change the password: ', 'Gagal menukar kata laluan: ') + e2.message);
+      rpc('log_access', {p_event: 'password-change', p_device: navigator.userAgent}).catch(() => {});
+      closeModal(); toast(L('Password changed. Use the new password next time you sign in.', 'Kata laluan ditukar. Guna kata laluan baharu semasa log masuk akan datang.'));
+    };
+    q('#pwOld').focus();
+  });
+}
+function forgotPw(show) {   // sign-in screen: email a code, then set a new password with it
+  const form = $('#loginForm'), box = $('#fpBox'), link = $('#lgForgot').parentElement, err = $('#loginErr');
+  err.classList.add('hide');
+  if (!show) { box.classList.add('hide'); box.innerHTML = ''; form.classList.remove('hide'); link.classList.remove('hide'); return; }
+  form.classList.add('hide'); link.classList.add('hide'); box.classList.remove('hide');
+  let email = '';
+  const E = m => { err.textContent = m; err.classList.remove('hide'); };
+  const back = `<div style="text-align:center;margin-top:10px"><a href="#" class="small fpBack">${L('Back to sign in', 'Kembali ke log masuk')}</a></div>`;
+  const step1 = () => {
+    box.innerHTML = `<p class="small" style="margin-top:0">${L('Enter your username or email. We will email you a code to set a new password.', 'Masukkan nama pengguna atau e-mel. Kami akan e-mel satu kod untuk menetapkan kata laluan baharu.')}</p>
+      <label class="f"><span data-t="email">${L('Email or username', 'E-mel atau nama pengguna')}</span><input class="in" id="fpEmail" autocomplete="username" value="${esc($('#lgEmail').value.trim())}"></label>
+      <button class="btn p" style="width:100%;justify-content:center;padding:10px" id="fpSend">${L('Email me a code', 'E-mel kod kepada saya')}</button>
+      <div style="text-align:center;margin-top:8px"><a href="#" class="small" id="fpHave">${L('I already have a code', 'Saya sudah ada kod')}</a></div>${back}`;
+    box.querySelector('.fpBack').onclick = e => { e.preventDefault(); forgotPw(false); };
+    const getEmail = () => { let v = $('#fpEmail').value.trim().toLowerCase(); if (v && !v.includes('@')) v += '@gfbfood.com'; return v; };
+    $('#fpHave').onclick = e => { e.preventDefault(); email = getEmail(); if (!email) return E(L('Enter your username or email first.', 'Masukkan nama pengguna atau e-mel dahulu.')); err.classList.add('hide'); step2(); };
+    $('#fpSend').onclick = async () => {
+      err.classList.add('hide'); email = getEmail();
+      if (!email) return E(L('Enter your username or email.', 'Masukkan nama pengguna atau e-mel.'));
+      $('#fpSend').disabled = true;
+      const {data, error} = await sb.functions.invoke('password-reset', {body: {email}});
+      $('#fpSend').disabled = false;
+      if (error || !data) return E(L('Could not send the code. Check your internet, or ask HR to reset your password.', 'Gagal menghantar kod. Semak internet, atau minta HR set semula kata laluan.'));
+      if (data.notSetUp) return E(L('Email reset is not set up yet. Please ask HR to reset your password.', 'Set semula melalui e-mel belum disediakan. Sila minta HR set semula kata laluan anda.'));
+      if (data.mailFailed) return E(L('The email could not be sent. Please ask HR to reset your password.', 'E-mel tidak dapat dihantar. Sila minta HR set semula kata laluan anda.'));
+      if (data.error) return E(data.error);
+      step2(true);
+    };
+    $('#fpEmail').focus();
+  };
+  const step2 = sent => {
+    box.innerHTML = `<p class="small" style="margin-top:0">${sent ? L(`If <b>${esc(email)}</b> has a GFB Staff Management account, a code is on its way. Check your inbox (and Junk). No email after 5 minutes? Ask HR.`, `Jika <b>${esc(email)}</b> mempunyai akaun GFB Staff Management, kod sedang dihantar. Semak peti masuk (dan Junk). Tiada e-mel selepas 5 minit? Minta HR.`) : esc(email)}</p>
+      <label class="f"><span>${L('Code from the email', 'Kod daripada e-mel')}</span><input class="in" id="fpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+      <label class="f"><span>${L(`New password (at least ${PW_MIN} characters)`, `Kata laluan baharu (sekurang-kurangnya ${PW_MIN} aksara)`)}</span><input class="in" type="password" id="fpNew" autocomplete="new-password"></label>
+      <label class="f"><span>${L('New password again', 'Ulang kata laluan baharu')}</span><input class="in" type="password" id="fpNew2" autocomplete="new-password"></label>
+      <label class="small" style="display:block;margin-bottom:8px"><input type="checkbox" id="fpShow"> ${L('Show passwords', 'Tunjuk kata laluan')}</label>
+      <button class="btn p" style="width:100%;justify-content:center;padding:10px" id="fpSet">${L('Set new password and sign in', 'Tetapkan kata laluan baharu dan log masuk')}</button>
+      <div style="text-align:center;margin-top:8px"><a href="#" class="small" id="fpAgain">${L('Send a new code', 'Hantar kod baharu')}</a></div>${back}`;
+    box.querySelector('.fpBack').onclick = e => { e.preventDefault(); forgotPw(false); };
+    $('#fpAgain').onclick = e => { e.preventDefault(); err.classList.add('hide'); step1(); };
+    $('#fpShow').onchange = e => ['#fpNew', '#fpNew2'].forEach(i => $(i).type = e.target.checked ? 'text' : 'password');
+    $('#fpSet').onclick = async () => {
+      err.classList.add('hide');
+      const code = $('#fpCode').value.replace(/\s/g, '');
+      if (!/^\d{6,10}$/.test(code)) return E(L('Enter the code from the email (numbers only).', 'Masukkan kod daripada e-mel (nombor sahaja).'));
+      const bad = pwCheck($('#fpNew').value, $('#fpNew2').value); if (bad) return E(bad);
+      $('#fpSet').disabled = true;
+      const {error: e1} = await sb.auth.verifyOtp({email, token: code, type: 'recovery'});
+      if (e1) { $('#fpSet').disabled = false; return E(L('The code is wrong or has expired. Press "Send a new code".', 'Kod salah atau sudah tamat tempoh. Tekan "Hantar kod baharu".')); }
+      const {error: e2} = await sb.auth.updateUser({password: $('#fpNew').value});
+      $('#fpSet').disabled = false;
+      if (e2) return E(L('Could not set the password: ', 'Gagal menetapkan kata laluan: ') + e2.message);
+      rpc('log_access', {p_event: 'password-reset', p_device: navigator.userAgent}).catch(() => {});
+      forgotPw(false); toast(L('New password set. You are signed in.', 'Kata laluan baharu ditetapkan. Anda telah log masuk.'));
+      await enter('sign-in');
+    };
+    $('#fpCode').focus();
+  };
+  step1();
+}
+$('#lgForgot').onclick = e => { e.preventDefault(); forgotPw(true); };
 $('#lgShow').onclick = () => { const p = $('#lgPass'); p.type = p.type === 'password' ? 'text' : 'password'; };
 $('#langLogin').onclick = e => { e.preventDefault(); LANG = LANG === 'bm' ? 'en' : 'bm'; localStorage.setItem('gfbkpi_lang', LANG); $('#langLogin').textContent = LANG === 'bm' ? 'English' : 'Bahasa Malaysia'; applyStaticLang(); };
 $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
