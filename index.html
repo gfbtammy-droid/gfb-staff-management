@@ -2153,6 +2153,7 @@ async function printPV(claims, withReceipts = true) {
   toast('Preparing the payment voucher…');
   const x0 = xs[0];
   const total = sumAmt(xs);
+  if (!bankOf(x0.staffCode) && !confirm(`${x0.staffName} has no bank details recorded. Print the voucher anyway? (Add them in 🏦 Staff bank details.)`)) return;
   const refs = [...new Set(xs.map(c => c.payRef).filter(Boolean))].join(', ');
   const paidDates = [...new Set(xs.map(c => c.paidDate).filter(Boolean))].sort();
   const date = paidDates.map(dmy).join(', ') || dmy(todayISO());   // not paid yet: today
@@ -2168,6 +2169,9 @@ async function printPV(claims, withReceipts = true) {
   <tr><td>STAFF CLAIM @ Month ${esc(ym)}</td><td class="n" style="color:#1f3fa8">${fmt(total)}</td></tr>
   ${'<tr><td></td><td></td></tr>'.repeat(3)}
   <tr style="background:${LBLUE};font-weight:700"><td class="c">TOTAL</td><td class="n">${fmt(total)}</td></tr></table>
+  ${(() => { const b = bankOf(x0.staffCode); return `<table class="pv" style="margin-top:8px"><tr><td style="width:24%"><b>Pay to</b></td><td>${b ? `<b>${esc(b.holder)}</b>` : '<span style="color:#c0405a">Bank details not recorded</span>'}</td></tr>
+    <tr><td><b>Bank</b></td><td>${esc(b ? b.bankName : '')}</td></tr><tr><td><b>Account no.</b></td><td>${esc(b ? b.accountNo : '')}</td></tr>
+    ${x0.payMethod ? `<tr><td><b>Paid by</b></td><td>${esc(x0.payMethod)}</td></tr>` : ''}</table>`; })()}
   <table class="sig"><tr><td style="height:46px"></td><td></td></tr><tr>
     <td><div style="border-top:1px solid #000;width:45%;padding-top:4px"><b>Issued By</b><br>${esc(x0.paidBy || (S.me && S.me.display_name) || '')}</div></td>
     <td><div style="border-top:1px solid #000;width:45%;margin-left:auto;padding-top:4px;text-align:center"><b>Approved By</b><br>&nbsp;</div></td></tr></table>
