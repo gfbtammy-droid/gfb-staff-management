@@ -2146,7 +2146,7 @@ async function asDataUrl(path) {
   return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(blob); });
 }
 const pvGroups = list => { const m = new Map(); list.forEach(c => { const k = c.staffCode + '|' + (c.payRef || '') + '|' + (c.paidDate || ''); (m.get(k) || m.set(k, []).get(k)).push(c); }); return [...m.values()]; };
-async function printPV(claims, withReceipts = true) {
+async function printPV(claims, withReceipts = false) {   // receipt pages left out: receipts stay in the app (View / Receipts ZIP)
   const xs = claims.filter(c => c.status === 'Paid' || c.status === 'Approved');
   if (!xs.length) { toast('Only approved or paid claims go on a payment voucher', true); return; }
   if (new Set(xs.map(c => c.staffCode)).size > 1) { toast('One payment voucher is for one staff. Select the claims of one staff only.', true); return; }
@@ -2183,7 +2183,7 @@ async function printPV(claims, withReceipts = true) {
     <td>${esc(c.description || c.category || '')}${c.km ? ` (${esc(c.km)} km)` : ''}${fxText(c) ? ` (${esc(fxText(c))})` : ''}${c.purpose ? `<div style="color:#555;font-size:10px">${esc(c.purpose)}</div>` : ''}<div style="color:#777;font-size:9.5px">${esc(c.no)}</div></td>
     <td>${esc(c.accName || c.category || '')}${c.accCode ? `<div style="color:#777;font-size:9.5px">${esc(c.accCode)}</div>` : ''}</td><td class="n">${fmt(+c.amount || 0)}</td></tr>`).join('')}
   <tr style="font-weight:700;font-size:13px"><td colspan="5" class="c">Total CLAIMS</td><td class="n">${fmt(total)}</td></tr></table>
-  <div style="font-size:9px;color:#666;margin-top:6px">${xs.some(c => c.status !== 'Paid') ? 'To be paid. ' : ''}Claims checked by ${esc([...new Set(xs.map(c => c.checkedBy).filter(Boolean))].join(', ') || '-')}. Receipts are attached on the following page(s) and kept in GFB Staff Management.</div>`;
+  <div style="font-size:9px;color:#666;margin-top:6px">${xs.some(c => c.status !== 'Paid') ? 'To be paid. ' : ''}Claims checked by ${esc([...new Set(xs.map(c => c.checkedBy).filter(Boolean))].join(', ') || '-')}. Receipts are kept with each claim in GFB Staff Management.</div>`;
   if (withReceipts) {
     const parts = [];
     for (const c of xs) {
