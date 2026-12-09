@@ -1981,7 +1981,7 @@ function claimDialog(id) {
         ai.textContent = L('✨ Reading the receipt… (about 10 seconds)', '✨ Membaca resit… (kira-kira 10 saat)');
         let r;
         try { r = await readReceipt(up.path, cid); }
-        catch (e) { ai.className = 'note'; ai.textContent = L('Receipt saved, but it could not be read automatically: ', 'Resit disimpan, tetapi tidak dapat dibaca secara automatik: ') + errMsg(e) + L('. Please type the details.', '. Sila isi butiran sendiri.'); return; }
+        catch (e) { ai.className = 'note'; ai.textContent = L('Receipt saved, but it could not be read automatically: ', 'Resit disimpan, tetapi tidak dapat dibaca secara automatik: ') + errMsg(e).replace(/\.\s*$/, '') + L('. Please type the details.', '. Sila isi butiran sendiri.'); return; }
         const notes = [...(r.unclear || [])];
         if (r.is_receipt === false) notes.unshift(L('This does not look like a receipt.', 'Ini tidak kelihatan seperti resit.'));
         const fill = (sel, v) => { const el = q(sel); if (v === null || v === undefined || v === '') return; if (!el.value) el.value = v; else if (String(el.value) !== String(v)) notes.push(L(`receipt shows "${v}"`, `resit menunjukkan "${v}"`)); };
