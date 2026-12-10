@@ -1907,6 +1907,10 @@ async function readReceipt(path, cid) {
   if (!data || data.error) throw new Error((data && data.error) || 'No answer');
   return data.fields || {};
 }
+/* petrol claims: one claim per month, many bills. Date = last day of the month, paid to PETROL, what was bought petrol, no receipt no. */
+const isPetrol = cat => /petrol/i.test(cat || '');
+const monthEnd = iso => { const [y, m] = iso.split('-').map(Number); const d = new Date(Date.UTC(y, m, 0)).getUTCDate(); return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; };
+const claimFiles = c => c.bills && c.bills.length ? c.bills.map(b => b.path).filter(Boolean) : (c.receipt ? [c.receipt] : []);
 function claimDialog(id) {
   const doc = id ? S.docs.claim[id] : null;
   const c = doc ? clone(doc.data) : {status: 'Draft', staffCode: ['Staff', 'HOD', 'Viewer'].includes(role()) ? myStaff() : ''};
@@ -1927,7 +1931,8 @@ function claimDialog(id) {
     ${doc ? `<div class="small ${st === 'Returned' || st === 'Rejected' ? 'b' : 'muted'}" style="margin:4px 0 10px">${esc(claimStatusText(c))}</div>` : '<div style="height:10px"></div>'}
     ${!staffSide ? `<label class="f"><span>${t('Staff')}</span>${doc ? `<input class="in" value="${esc(c.staffName || '')} · ${esc(c.staffCode || '')}" disabled>` : `<select class="in" id="clStaff"><option value="">— choose —</option>${claimStaffOpts().map(s => `<option value="${esc(s.code)}">${esc(s.name)} · ${esc(s.code)}</option>`).join('')}</select>`}</label>` : ''}
     <div class="card" style="padding:12px;margin-bottom:12px"><div class="row"><b>${L('Receipt', 'Resit')}</b><span class="sp"></span>
-      ${claimantEdit ? `<label class="btn sm p" style="cursor:pointer">📷 ${c.receipt ? L('Replace', 'Tukar') : L('Snap / choose receipt', 'Ambil / pilih resit')}<input type="file" id="clFile" accept="image/*,application/pdf" hidden></label>` : ''}</div>
+      ${claimantEdit ? `<label class="btn sm p" style="cursor:pointer"><span id="clFileL">📷 ${c.receipt ? L('Replace', 'Tukar') : L('Snap / choose receipt', 'Ambil / pilih resit')}</span><input type="file" id="clFile" accept="image/*,application/pdf" hidden></label>` : ''}</div>
+      <div id="clBills" class="hide" style="margin-top:8px"></div>
       <div id="clRcpt" class="small muted" style="margin-top:8px">${c.receipt ? '' : L('No receipt yet. Mileage claims do not need one.', 'Belum ada resit. Tuntutan batu (mileage) tidak perlu resit.')}</div>
       <div id="clAi" class="hide" style="margin-top:8px"></div></div>
     <div class="grid g2">
@@ -1959,6 +1964,39 @@ function claimDialog(id) {
     const err = m => { const e = q('#clErr'); e.textContent = m; e.classList.toggle('hide', !m); if (m) e.scrollIntoView({block: 'nearest'}); };
     const code = () => doc ? c.staffCode : staffSide ? myStaff() : (q('#clStaff') ? q('#clStaff').value : '');
     const rate = +cfg.mileageRate || 0;
+    let bills = (c.bills || []).map(b => ({...b}));
+    const petrolOn = () => isPetrol(q('#clCat').value);
+    const syncPetrol = () => {   // fixed fields and totals for a petrol claim
+      const on = petrolOn();
+      q('#clBills').classList.toggle('hide', !on); q('#clRcpt').classList.toggle('hide', on);
+      if (q('#clFileL')) q('#clFileL').textContent = on ? L('📷 Add bill', '📷 Tambah bil') : '📷 ' + (c.receipt ? L('Replace', 'Tukar') : L('Snap / choose receipt', 'Ambil / pilih resit'));
+      ['#clDate', '#clMer', '#clDesc', '#clRno'].forEach(x => { q(x).readOnly = on; });
+      q('#clAmt').readOnly = on || q('#clAmt').readOnly;
+      q('#clRno').closest('label').style.display = on ? 'none' : '';
+      if (!on) return;
+      if (!bills.length && c.receipt) bills = [{path: c.receipt, name: c.receiptName || '', date: q('#clDate').value || c.expenseDate || '', amount: +q('#clAmt').value || +c.amount || null}];
+      if (!claimantEdit) { renderBills(); return; }
+      q('#clMer').value = 'PETROL'; q('#clDesc').value = 'petrol'; q('#clRno').value = '';
+      const ds = bills.map(b => b.date).filter(Boolean).sort();
+      q('#clDate').value = ds.length ? monthEnd(ds[ds.length - 1]) : '';
+      const tot = bills.reduce((a, b) => a + (+b.amount || 0), 0);
+      q('#clAmt').value = bills.length ? tot.toFixed(2) : '';
+      renderBills();
+    };
+    const renderBills = () => {
+      const el = q('#clBills');
+      el.innerHTML = bills.length ? `<div class="small muted" style="margin-bottom:6px">${L('Add every petrol bill for the month. The claim is dated the last day of the month and the amount is the total.', 'Tambah semua bil petrol bagi bulan itu. Tuntutan bertarikh hari terakhir bulan dan amaun ialah jumlahnya.')}</div>
+        <table class="t nosort"><thead><tr><th>#</th><th>${L('Bill date', 'Tarikh bil')}</th><th class="n">RM</th><th></th></tr></thead><tbody>${bills.map((b, i) => `<tr>
+          <td>${i + 1}</td><td><input class="in" type="date" data-bd="${i}" value="${esc(b.date || '')}" max="${todayISO()}" ${claimantEdit ? '' : 'disabled'}></td>
+          <td class="n"><input class="in" style="max-width:100px;text-align:right" type="number" step="0.01" min="0" inputmode="decimal" data-ba="${i}" value="${b.amount != null && b.amount !== '' ? (+b.amount).toFixed(2) : ''}" ${claimantEdit ? '' : 'disabled'}></td>
+          <td style="white-space:nowrap"><button class="btn sm" data-bv="${i}">${L('View', 'Lihat')}</button>${claimantEdit ? ` <button class="btn sm d" data-bx="${i}" title="${L('Remove this bill', 'Buang bil ini')}">✕</button>` : ''}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="2">${bills.length} ${L('bill(s)', 'bil')}</td><td class="n">${fmt(bills.reduce((a, b) => a + (+b.amount || 0), 0))}</td><td></td></tr></tfoot></table>`
+        : `<div class="small muted">${L('No bills yet. Tap "Add bill" for each petrol receipt of the month.', 'Belum ada bil. Tekan "Tambah bil" untuk setiap resit petrol bulan itu.')}</div>`;
+      el.querySelectorAll('[data-bd]').forEach(x => x.onchange = () => { bills[+x.dataset.bd].date = x.value; syncPetrol(); });
+      el.querySelectorAll('[data-ba]').forEach(x => x.onchange = () => { bills[+x.dataset.ba].amount = x.value === '' ? null : Math.round(+x.value * 100) / 100; syncPetrol(); });
+      el.querySelectorAll('[data-bv]').forEach(x => x.onclick = () => openReceipt(bills[+x.dataset.bv].path).catch(e => toast(errMsg(e), true)));
+      el.querySelectorAll('[data-bx]').forEach(x => x.onclick = () => { bills.splice(+x.dataset.bx, 1); syncPetrol(); });
+    };
     const showReceipt = () => {
       const r = q('#clRcpt'); if (!c.receipt) return;
       if (/\.pdf$/i.test(c.receipt)) { r.innerHTML = `<button class="btn sm" id="clOpen">📄 ${L('Open PDF receipt', 'Buka resit PDF')}</button>`; q('#clOpen').onclick = () => openReceipt(c.receipt).catch(e => toast(errMsg(e), true)); return; }
@@ -1976,7 +2014,7 @@ function claimDialog(id) {
       q('#clAmtHint').textContent = auto ? L(`km × RM ${fmt(rate, 2)} per km`, `km × RM ${fmt(rate, 2)} sekm`) : '';
       if (finEdit && !staffSide && q('#clAcc') && cat.acc && q('#clCat').value !== c.category) { q('#clAcc').value = cat.acc; q('#clAccN').value = cat.accName || ''; }
     };
-    q('#clCat').onchange = syncCat; q('#clKm').oninput = syncCat; syncCat(); showReceipt();
+    q('#clCat').onchange = () => { syncCat(); syncPetrol(); }; q('#clKm').oninput = syncCat; syncCat(); showReceipt(); syncPetrol();
     const syncCur = () => { const myr = q('#clCur').value === 'MYR'; q('#clOrig').closest('label').style.opacity = myr ? .45 : 1; if (myr && claimantEdit) q('#clOrig').value = ''; q('#clOrig').disabled = myr || !claimantEdit; };
     q('#clCur').onchange = syncCur; syncCur();
     const f = q('#clFile');
@@ -1986,6 +2024,17 @@ function claimDialog(id) {
       const ai = q('#clAi'); ai.className = 'info'; ai.textContent = L('Uploading…', 'Memuat naik…');
       try {
         const up = await uploadReceipt(file, code(), cid); newFiles.push(up.path);
+        if (petrolOn()) {   // petrol: each upload is one more bill of the month
+          const bill = {path: up.path, name: up.name, date: '', amount: null}; bills.push(bill); syncPetrol();
+          ai.textContent = L('✨ Reading the bill… (about 10 seconds)', '✨ Membaca bil… (kira-kira 10 saat)');
+          let r = null; try { r = await readReceipt(up.path, cid); } catch (e) { /* type it in */ }
+          if (r) { if (r.date && r.date <= todayISO()) bill.date = r.date; if (r.total != null && (!r.currency || r.currency === 'MYR')) bill.amount = Math.round(+r.total * 100) / 100; }
+          syncPetrol();
+          const miss = !bill.date || !(bill.amount > 0);
+          ai.className = miss ? 'note' : 'info';
+          ai.innerHTML = miss ? L('Bill added. Type its date and amount in the list.', 'Bil ditambah. Taip tarikh dan amaunnya dalam senarai.') : `✨ <b>${L(`Bill ${bills.length} added: ${dmy(bill.date)}, RM ${fmt(bill.amount)}. Check it in the list.`, `Bil ${bills.length} ditambah: ${dmy(bill.date)}, RM ${fmt(bill.amount)}. Semak dalam senarai.`)}</b>`;
+          f.value = ''; return;
+        }
         c.receipt = up.path; c.receiptName = up.name; showReceipt();
         ai.textContent = L('✨ Reading the receipt… (about 10 seconds)', '✨ Membaca resit… (kira-kira 10 saat)');
         let r;
@@ -2022,6 +2071,11 @@ function claimDialog(id) {
       if (!staffSide && q('#clAcc') && !q('#clAcc').disabled) Object.assign(o, {accCode: q('#clAcc').value.trim(), accName: q('#clAccN').value.trim()});
       if (!staffSide && q('#clFin') && !q('#clFin').disabled) o.financeNote = q('#clFin').value.trim();
       const cat = claimCat(o.category) || {}; if (!cat.mileage) { delete o.from; delete o.to; delete o.km; }
+      if (isPetrol(o.category) && claimantEdit) {
+        o.bills = bills.filter(b => b.path).map(b => ({path: b.path, name: b.name || '', date: b.date || '', amount: b.amount}));
+        o.receipt = o.bills.length ? o.bills[0].path : null; o.receiptName = o.bills.length ? o.bills[0].name : null;
+        Object.assign(o, {merchant: 'PETROL', description: 'petrol', receiptNo: ''});
+      } else if (!isPetrol(o.category)) delete o.bills;
       return o;
     };
     const check = o => {
@@ -2029,17 +2083,22 @@ function claimDialog(id) {
       if (!o.staffCode) return 'Choose the staff.';
       if (!cat) return L('Choose the claim type.', 'Pilih jenis tuntutan.');
       if (!o.expenseDate) return L('Enter the date of expense.', 'Masukkan tarikh perbelanjaan.');
-      if (o.expenseDate > todayISO()) return L('The date cannot be in the future.', 'Tarikh tidak boleh pada masa depan.');
+      if (o.expenseDate > todayISO()) return isPetrol(o.category) ? L(`Petrol claims are dated the last day of the month (${dmy(o.expenseDate)}). Save as draft, keep adding bills, and submit after the month ends (by the 7th).`, `Tuntutan petrol bertarikh hari terakhir bulan (${dmy(o.expenseDate)}). Simpan sebagai draf, terus tambah bil, dan hantar selepas bulan tamat (sebelum 7hb).`) : L('The date cannot be in the future.', 'Tarikh tidak boleh pada masa depan.');
       if (cat.mileage && !(o.km > 0) && rate > 0) return L('Enter the distance in km.', 'Masukkan jarak dalam km.');
       if (!(o.amount > 0)) return L('Enter the amount in RM.', 'Masukkan amaun dalam RM.');
       if (!o.receipt && !cat.noReceipt) return L('Attach a photo of the receipt.', 'Lampirkan gambar resit.');
       if (!o.purpose) return L('Write what the expense was for.', 'Tulis tujuan perbelanjaan.');
+      if (isPetrol(o.category) && o.bills) {
+        if (o.bills.some(b => !b.date || !(b.amount > 0))) return L('Every petrol bill needs its date and amount.', 'Setiap bil petrol perlu tarikh dan amaun.');
+        if (new Set(o.bills.map(b => b.date.slice(0, 7))).size > 1) return L('All petrol bills in one claim must be from the same month. Make one claim per month.', 'Semua bil petrol dalam satu tuntutan mesti dari bulan yang sama. Buat satu tuntutan setiap bulan.');
+      }
       return '';
     };
+    const billKey = b => b.date + '|' + (+b.amount).toFixed(2);
     const dupOf = o => claimList().filter(x => x.id !== cid && x.status !== 'Rejected' && x.staffCode === o.staffCode &&
-      ((o.receiptNo && x.receiptNo && x.receiptNo.toLowerCase() === o.receiptNo.toLowerCase()) || (x.expenseDate === o.expenseDate && +x.amount === +o.amount && x.category === o.category)));
-    const cleanup = async keep => { const gone = newFiles.filter(p => p !== keep); if (gone.length) await sb.storage.from('scans').remove(gone).catch(() => {}); newFiles = []; };
-    const finish = async (r, msg) => { const old = doc && doc.data.receipt; await cleanup(r.data.receipt); if (old && old !== r.data.receipt) sb.storage.from('scans').remove([old]).catch(() => {}); closeModal(); toast(msg); render(true); };
+      ((o.bills && x.bills && o.bills.some(b => x.bills.some(y => billKey(y) === billKey(b)))) || (o.receiptNo && x.receiptNo && x.receiptNo.toLowerCase() === o.receiptNo.toLowerCase()) || (x.expenseDate === o.expenseDate && +x.amount === +o.amount && x.category === o.category)));
+    const cleanup = async (keep = []) => { const gone = newFiles.filter(p => !keep.includes(p)); if (gone.length) await sb.storage.from('scans').remove(gone).catch(() => {}); newFiles = []; };
+    const finish = async (r, msg) => { const now = claimFiles(r.data), old = doc ? claimFiles(doc.data).filter(p => !now.includes(p)) : []; await cleanup(now); if (old.length) sb.storage.from('scans').remove(old).catch(() => {}); closeModal(); toast(msg); render(true); };
     const send = async (status, extra, msg) => {
       err(''); const o = {...collect(), ...extra, status};
       if (['Submitted', 'Checked', 'Approved'].includes(status)) { const m = check(o); if (m) { err(m); return; } }
@@ -2055,7 +2114,7 @@ function claimDialog(id) {
     const btn = (idn, label, cls, fn) => B.push([idn, label, cls, fn]);
     if (doc && ((staffSide && ['Draft', 'Submitted', 'Returned'].includes(st)) || isAdmin())) btn('clDel', staffSide && st !== 'Draft' ? L('Withdraw', 'Tarik balik') : t('Delete'), 'd', async () => {
       if (!confirm(L(`Delete claim ${c.no}? This cannot be undone.`, `Padam tuntutan ${c.no}? Tidak boleh dibatalkan.`))) return;
-      try { await del('claim', cid); if (c.receipt) sb.storage.from('scans').remove([c.receipt]).catch(() => {}); await cleanup(); closeModal(); toast(L('Deleted', 'Dipadam')); render(true); } catch (e) { err(errMsg(e)); } });
+      try { await del('claim', cid); if (claimFiles(c).length) sb.storage.from('scans').remove(claimFiles(c)).catch(() => {}); await cleanup(); closeModal(); toast(L('Deleted', 'Dipadam')); render(true); } catch (e) { err(errMsg(e)); } });
     B.push(['sp']);
     btn('clClose', t('Close'), '', async () => { await cleanup(); closeModal(); });
     if (claimantEdit && ['Draft', 'Returned'].includes(st) || (!doc && claimantEdit)) btn('clDraft', L('Save draft', 'Simpan draf'), '', () => send('Draft', {}, L('Draft saved', 'Draf disimpan')));
@@ -2231,16 +2290,19 @@ function makeZip(files) {   // files: [{name, data: Uint8Array}] stored without 
   return new Blob([...chunks, ...central, new Uint8Array(e.buffer)], {type: 'application/zip'});
 }
 async function downloadReceipts(list, label) {
-  const xs = list.filter(c => c.receipt);
+  const xs = list.filter(c => claimFiles(c).length);
   if (!xs.length) { toast('No receipts in this selection', true); return; }
   if (!confirm(`Download ${xs.length} receipt(s) as one ZIP file? Receipts contain personal data: keep the file in the Finance / HR folder only.`)) return;
   toast(`Downloading ${xs.length} receipt(s)…`);
   const files = [], fails = [], safe = s => String(s || '').replace(/[^\w.-]+/g, '_').slice(0, 40);
   for (const c of xs) {
     try {
-      const {data, error} = await sb.storage.from('scans').createSignedUrl(c.receipt, 300); if (error || !data) throw error || new Error('no link');
-      const buf = await fetch(data.signedUrl).then(r => { if (!r.ok) throw new Error(r.statusText); return r.arrayBuffer(); });
-      files.push({name: `${safe(c.no)}_${safe(c.staffName)}_RM${(+c.amount || 0).toFixed(2)}.${(c.receipt.split('.').pop() || 'jpg').toLowerCase()}`, data: new Uint8Array(buf)});
+      const ps = claimFiles(c);
+      for (const [i, p] of ps.entries()) {
+        const {data, error} = await sb.storage.from('scans').createSignedUrl(p, 300); if (error || !data) throw error || new Error('no link');
+        const buf = await fetch(data.signedUrl).then(r => { if (!r.ok) throw new Error(r.statusText); return r.arrayBuffer(); });
+        files.push({name: `${safe(c.no)}_${safe(c.staffName)}_RM${(+c.amount || 0).toFixed(2)}${ps.length > 1 ? '_bill' + (i + 1) : ''}.${(p.split('.').pop() || 'jpg').toLowerCase()}`, data: new Uint8Array(buf)});
+      }
     } catch (e) { fails.push(c.no); }
   }
   const csv = claimCsv(xs).map(r => r.map(csvCell).join(',')).join('\r\n');
@@ -2319,7 +2381,7 @@ VIEWS.claims = function () {
       <div class="tbl-wrap"><table class="t"><thead><tr><th class="nosort"><input type="checkbox" id="cbAll" ${list.length && sel.length === list.length ? 'checked' : ''}></th><th>Claim no</th><th>Submitted</th><th>Staff</th><th>Dept</th><th>Type</th><th>Expense date</th><th>Paid to / details</th><th>Acc code</th><th class="n">Amount (RM)</th><th>Status</th><th>Receipt</th></tr></thead><tbody>
       ${list.map(c => `<tr class="click" data-cid="${esc(c.id)}"><td data-nc="1"><input type="checkbox" data-sel="${esc(c.id)}" ${CLF.sel.has(c.id) ? 'checked' : ''}></td><td>${esc(c.no)}</td><td>${dmy((c.submittedAt || '').slice(0, 10))}</td><td>${esc(c.staffName)}</td><td>${esc(c.dept)}</td><td>${esc(c.category)}</td><td>${dmy(c.expenseDate)}</td>
         <td class="small">${esc(claimWhat(c))}${fxText(c) ? ` <span class="chip" title="Foreign amount, reference only">${esc(fxText(c))}</span>` : ''}${c.purpose ? `<div class="muted">${esc(c.purpose)}</div>` : ''}</td><td>${esc(c.accCode || '')}</td><td class="n">${fmt(+c.amount || 0)}</td>
-        <td>${claimChip(c.status)}${c.status === 'Paid' ? `<div class="small muted">${dmy(c.paidDate)} ${esc(c.payRef || '')}</div>` : ''}</td><td data-nc="1">${c.receipt ? `<button class="btn sm" data-rc="${esc(c.receipt)}">View</button>` : '<span class="small muted">none</span>'}</td></tr>`).join('')
+        <td>${claimChip(c.status)}${c.status === 'Paid' ? `<div class="small muted">${dmy(c.paidDate)} ${esc(c.payRef || '')}</div>` : ''}</td><td data-nc="1">${claimFiles(c).length > 1 ? `<button class="btn sm" data-rcl="${esc(c.id)}">${claimFiles(c).length} bills</button>` : c.receipt ? `<button class="btn sm" data-rc="${esc(c.receipt)}">View</button>` : '<span class="small muted">none</span>'}</td></tr>`).join('')
       || `<tr><td colspan="12" class="muted">Nothing here.</td></tr>`}</tbody>
       ${list.length ? `<tfoot><tr><td colspan="9">Total · ${list.length} claim(s)</td><td class="n">${fmt(sumAmt(list))}</td><td colspan="2"></td></tr></tfoot>` : ''}</table></div></div>`;
   const set = (idn, k) => { $('#' + idn).onchange = e => { CLF[k] = e.target.value; render(); }; };
@@ -2329,6 +2391,7 @@ VIEWS.claims = function () {
   if ($('#cfDrafts')) $('#cfDrafts').onclick = () => { CLF.st = 'Draft'; CLF.q = ''; render(); };
   document.querySelectorAll('[data-cid]').forEach(tr => tr.onclick = e => { if (e.target.closest('[data-nc]')) return; claimDialog(tr.dataset.cid); });
   document.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => { cb.checked ? CLF.sel.add(cb.dataset.sel) : CLF.sel.delete(cb.dataset.sel); render(true); });
+  document.querySelectorAll('[data-rcl]').forEach(b => b.onclick = () => claimDialog(b.dataset.rcl));
   document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => openReceipt(b.dataset.rc).catch(e => toast(errMsg(e), true)));
   $('#cbAll').onchange = e => { CLF.sel = e.target.checked ? new Set(list.map(c => c.id)) : new Set(); render(true); };
   const bulk = async (from, to, label) => {
