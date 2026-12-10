@@ -292,12 +292,23 @@ begin
       raise exception 'Hanya Admin boleh meluluskan / Only Admin can approve claims';
     end if;
     if v_ns = 'Draft' then raise exception 'Status tidak sah / Finance cannot set a claim back to draft'; end if;
+    if v_ns = 'Paid' and v_os not in ('Approved','Paid') then
+      raise exception 'Hanya tuntutan yang diluluskan boleh dibayar / Only approved claims can be marked paid';
+    end if;
+    if v_ns = 'Checked' and v_os not in ('Submitted','Checked') then
+      raise exception 'Status tidak sah / Only submitted claims can be marked checked';
+    end if;
     if v_os in ('Approved','Paid','Rejected') then
-      if v_os = 'Paid' and v_ns <> 'Paid' or v_os = 'Rejected' and v_ns <> 'Rejected' or v_os = 'Approved' and v_ns not in ('Approved','Paid') then
+      if v_os = 'Paid' and v_ns <> 'Paid' or v_os = 'Rejected' and v_ns <> 'Rejected' or v_os = 'Approved' and v_ns not in ('Approved','Paid','Returned','Rejected') then
         raise exception 'Hanya Admin boleh membuka semula / Only Admin can reopen this claim';
       end if;
-      -- after approval Finance only records the payment
-      v_d := (v_old.data - c_pay) || coalesce((select jsonb_object_agg(k, v) from jsonb_each(v_d) x(k, v) where k = any(c_pay)), '{}');
+      if v_os = 'Approved' and v_ns in ('Returned','Rejected') then
+        -- Finance may still return or reject an approved claim (before payment), with a reason
+        v_d := (v_old.data - c_pay - 'returnReason') || jsonb_build_object('status', v_ns, 'returnReason', v_d->'returnReason');
+      else
+        -- after approval Finance only records the payment
+        v_d := (v_old.data - c_pay) || coalesce((select jsonb_object_agg(k, v) from jsonb_each(v_d) x(k, v) where k = any(c_pay)), '{}');
+      end if;
     end if;
   end if;
   v_d := v_d - 'log';

@@ -2126,8 +2126,8 @@ function claimDialog(id) {
     if (claimantEdit && (staffSide || !doc || ['Draft', 'Returned'].includes(st))) btn('clSub', st === 'Submitted' ? L('Save changes', 'Simpan perubahan') : L('Submit claim', 'Hantar tuntutan'), 'p', () => send('Submitted', {}, L('Claim submitted', 'Tuntutan dihantar')));
     if (!staffSide && doc) {
       if (finEdit) btn('clSave', t('Save'), '', () => send(st, {}, 'Saved'));
-      if (finEdit || (isAdmin() && st === 'Approved')) btn('clRet', 'Return to staff', '', () => ask('Return to staff for correction', 'What should the staff fix?', v => send('Returned', {returnReason: v}, 'Returned to staff')));
-      if (finEdit || (isAdmin() && st === 'Approved')) btn('clRej', 'Reject', 'd', () => ask('Reject this claim', 'Reason (the staff will see it):', v => send('Rejected', {returnReason: v}, 'Rejected')));
+      if (finEdit || ((isAdmin() || isFinance()) && st === 'Approved')) btn('clRet', 'Return to staff', '', () => ask('Return to staff for correction', 'What should the staff fix?', v => send('Returned', {returnReason: v}, 'Returned to staff')));
+      if (finEdit || ((isAdmin() || isFinance()) && st === 'Approved')) btn('clRej', 'Reject', 'd', () => ask('Reject this claim', 'Reason (the staff will see it):', v => send('Rejected', {returnReason: v}, 'Rejected')));
       if (st === 'Submitted') btn('clChk', '✔ Checked', 'p', () => send('Checked', {}, 'Marked as checked'));
       if (isAdmin() && ['Submitted', 'Checked'].includes(st)) btn('clApp', '✔ Approve', 'p', () => send('Approved', {}, 'Approved'));
       if (st === 'Approved') btn('clPvA', '⎙ Payment voucher', '', () => printPV(claimList().filter(x => x.status === 'Approved' && x.staffCode === c.staffCode)));
