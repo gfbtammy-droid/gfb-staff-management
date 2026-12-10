@@ -2043,7 +2043,9 @@ function claimDialog(id) {
     const send = async (status, extra, msg) => {
       err(''); const o = {...collect(), ...extra, status};
       if (['Submitted', 'Checked', 'Approved'].includes(status)) { const m = check(o); if (m) { err(m); return; } }
-      if (status === 'Submitted') { const d = dupOf(o); if (d.length && !confirm(L(`This looks like a claim you already made (${d.map(x => x.no).join(', ')}, same receipt no. or same date, type and amount). Submit anyway?`, `Ini kelihatan sama dengan tuntutan sedia ada (${d.map(x => x.no).join(', ')}). Hantar juga?`))) return; }
+      if (status === 'Submitted') { const d = dupOf(o); if (d.length) {   // duplicates are blocked; only Google bills (same amount every month) may repeat
+        if (!/google/i.test(o.merchant || '')) { err(L(`Duplicate claim: this is the same as ${d.map(x => x.no).join(', ')} (same receipt no., or same date, type and amount). It cannot be submitted again. Check the receipt, or ask HR if it is really a different bill.`, `Tuntutan berulang: sama dengan ${d.map(x => x.no).join(', ')} (no. resit sama, atau tarikh, jenis dan amaun sama). Tidak boleh dihantar lagi. Semak resit, atau tanya HR jika ia memang bil lain.`)); return; }
+        if (!confirm(L(`Google bill: same as ${d.map(x => x.no).join(', ')}. Make sure this is a different month's bill. Submit?`, `Bil Google: sama dengan ${d.map(x => x.no).join(', ')}. Pastikan ini bil bulan lain. Hantar?`))) return; } }
       box.querySelectorAll('#clBtns button').forEach(b => b.disabled = true);
       try { const r = await save('claim', cid, null, o, doc ? doc.updated_at : null); await finish(r, msg); if (['Returned', 'Rejected'].includes(status) && status !== st) notifyClaim(cid); }
       catch (e) { err(errMsg(e)); box.querySelectorAll('#clBtns button').forEach(b => b.disabled = false); }
