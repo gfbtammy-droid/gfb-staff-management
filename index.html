@@ -516,8 +516,8 @@ VIEWS.appraisals = function () {
   $('#fDept').onchange = e => { AF.dept = e.target.value; render(); };
   $('#fStatus').onchange = e => { AF.status = e.target.value; render(); };
   $('#fQ').oninput = e => { AF.q = e.target.value; clearTimeout(AF._t); AF._t = setTimeout(() => { render(); const q = $('#fQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
-  $('#btnCsv').onclick = () => downloadCSV(`appraisals-${AF.year}.csv`, [['Employee ID', 'Name', 'Department', 'Position', 'Superior', 'Year', ...cfg.kras.map(k => k.name), 'HOD score', 'Self rating', 'Final score', 'Rating', 'Increment guide', 'Bonus guide (months)', 'Status'],
-    ...calc.map(([d, c]) => [d.data.staff, d.data.name, deptName(d.dept), d.data.position, d.data.superior, d.data.year, ...c.kraScores, c.hod ?? '', c.self ?? '', c.final === null ? '' : Calc.r2(c.final), c.band ? c.band.name : '', c.band ? pct(c.band.incr) : '', c.band ? c.band.bonus : '', d.data.status])]);
+  $('#btnCsv').onclick = () => downloadCSV(`appraisals-${AF.year}.csv`, [['Employee ID', 'Name', 'Department', 'Position', 'Year', ...cfg.kras.map(k => k.name), 'HOD score', 'Self rating', 'Final score', 'Rating', 'Increment guide', 'Bonus guide (months)', 'Status'],
+    ...calc.map(([d, c]) => [d.data.staff, d.data.name, apprDept(d.data, d), d.data.position, d.data.year, ...c.kraScores, c.hod ?? '', c.self ?? '', c.final === null ? '' : Calc.r2(c.final), c.band ? c.band.name : '', c.band ? pct(c.band.incr) : '', c.band ? c.band.bonus : '', d.data.status])]);
   const bs = $('#btnStart'); if (bs) bs.onclick = startAppraisals;
 };
 function startAppraisals() {
@@ -606,7 +606,7 @@ VIEWS.appraisal = function (id) {
     ${adm && W.status === 'Submitted' ? `<button class="btn" id="aApprove">✔ ${t('Approve')}</button><button class="btn" id="aReturn">↩ Return to HOD</button>` : ''}
     ${adm && W.status === 'Draft' ? `<button class="btn" id="aApprove">✔ ${t('Approve')}</button>` : ''}
     ${adm && W.status === 'Approved' ? `<button class="btn" id="aReopen">${t('Reopen')}</button>` : ''}
-    ${W.status === 'Approved' ? `<button class="btn" id="aPrint">⎙ ${t('Print')}</button>` : `<span class="small muted">Printing opens after HR approval</span>`}<span class="sp"></span>
+    ${W.status === 'Approved' ? `<button class="btn" id="aPrint">⎙ ${t('Print')} / PDF</button><button class="btn" id="aXls">⬇ Excel</button>` : `<span class="small muted">Printing opens after HR approval</span>`}<span class="sp"></span>
     ${adm ? `<button class="btn d" id="aDel">${t('Delete')}</button>` : ''}</div>`;
   $('#main').innerHTML = h;
   bindInputs($('#main'), recalcAppraisal);
@@ -633,6 +633,7 @@ VIEWS.appraisal = function (id) {
   b('aReopen') && (b('aReopen').onclick = () => act('Submitted'));
   b('aReturn') && (b('aReturn').onclick = () => { const why = prompt('Reason for returning to the HOD (shown on the form):', W.returnNote || ''); if (why === null) return; W.returnNote = why; act('Draft'); });
   b('aPrint') && (b('aPrint').onclick = () => printAppraisal(W, doc));
+  b('aXls') && (b('aXls').onclick = () => excelAppraisal(W, doc));
   b('aDel') && (b('aDel').onclick = async () => { if (!confirm('Delete this appraisal permanently?')) return; try { await del('appraisal', id); DIRTY = false; W = null; go('#/appraisals'); } catch (e) { toast(errMsg(e), true); } });
 };
 function recalcAppraisal() {
@@ -674,12 +675,118 @@ function outputDoc(html, title) {
   const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this site to print', true); return; }
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${html}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
 }
+const apprDept = (a, doc) => deptName(doc.dept === 'SUP' ? (S.docs.staff[a.staff] || {data: {}}).data.dept || doc.dept : doc.dept);
+
+/* ---- simple .xlsx writer (no library): sheets of styled cells, merges, column widths ---- */
+const XS = {n: 0, b: 1, th: 2, td: 3, tdc: 4, num: 5, title: 6, tdb: 7, numb: 8, hi: 9, sub: 10, big: 11};
+function xlsxBlob(sheets) {   // sheets: [{name, cols:[widths], rows:[[cell]], merges:['A1:B1'], landscape}], cell = value | {v, s, h(row height only on first cell)}
+  const x = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const used = new Set(); const nm = n => { let b = String(n).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 28).trim() || 'Sheet', k = b, i = 2; while (used.has(k.toLowerCase())) k = b.slice(0, 25) + ' ' + i++; used.add(k.toLowerCase()); return k; };
+  const names = sheets.map(sh => nm(sh.name));
+  const sheetXml = sh => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>${sh.cols ? `<cols>${sh.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : ''}<sheetData>${sh.rows.map((r, ri) => {
+      const ht = r.ht ? ` ht="${r.ht}" customHeight="1"` : '';
+      return `<row r="${ri + 1}"${ht}>${r.map((c, ci) => { if (c === null || c === undefined) return ''; const o = typeof c === 'object' ? c : {v: c}; const ref = col(ci) + (ri + 1), st = o.s ? ` s="${o.s}"` : '';
+        if (o.v === null || o.v === undefined || o.v === '') return `<c r="${ref}"${st}/>`;
+        return typeof o.v === 'number' && isFinite(o.v) ? `<c r="${ref}"${st}><v>${o.v}</v></c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${x(o.v)}</t></is></c>`; }).join('')}</row>`; }).join('')}</sheetData>${sh.merges && sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${sh.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  const bd = '<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border>';
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts>
+<fonts count="5"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="14"/><color rgb="FF5B2A86"/><name val="Arial"/></font><font><sz val="9"/><color rgb="FF666666"/><name val="Arial"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5B2A86"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFECE4F8"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${bd}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>
+</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const enc = new TextEncoder();
+  const files = [
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${x(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', styles],
+    ...sheets.map((sh, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sh)])];
+  const z = makeZip(files.map(([name, t]) => ({name, data: enc.encode(t)})));
+  return new Blob([z], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function saveBlob(blob, name) { const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+
+function apprSheets(a, doc) {   // the appraisal form (and target setting) as two Excel sheets, same layout as the printed form
+  const cfg = apprCfg(); const c = apprCalc(a); const sc = cfg.scale; const nc = 3 + sc.length; const last = String.fromCharCode(64 + nc);
+  const T = (v, s = XS.td) => ({v, s}), E = (s = XS.td) => ({v: '', s}), Nn = (v, s = XS.num) => ({v: v === null || v === undefined ? '' : Calc.r2(v), s});
+  const blank = (k, s = XS.td) => Array.from({length: k}, () => E(s));
+  const rows = [], merges = [];
+  const add = (r, ht) => { if (ht) r.ht = ht; rows.push(r); return rows.length; };
+  const span = (r, c1, c2) => merges.push(`${String.fromCharCode(65 + c1)}${r}:${String.fromCharCode(65 + c2)}${r}`);
+  span(add([{v: GFB_CO.name, s: XS.big}]), 0, nc - 1);
+  span(add([{v: 'ANNUAL PERFORMANCE ASSESSMENT', s: XS.title}], 22), 0, nc - 1);
+  span(add([{v: 'Status: ' + (a.status || 'Draft'), s: XS.sub}]), 0, nc - 1);
+  add([]);
+  [['Name', a.name], ['Employee ID', a.staff], ['Position', a.position], ['Department', apprDept(a, doc)], ['Assessment Period', a.period]]
+    .forEach(([k, v]) => span(add([T(k, XS.tdb), T(v), ...blank(nc - 2)]), 1, nc - 1));
+  add([]);
+  add([T('Key Results Area', XS.th), T('Assessment Criteria', XS.th), ...sc.map(s => T(`${s.v}\n${s.en}`, XS.th)), T('Score', XS.th)], 54);
+  let i = 0;
+  cfg.kras.forEach((k, ki) => {
+    const first = rows.length + 1;
+    k.items.forEach((it, j) => {
+      const v = N(a.scores[i++]);
+      add([j === 0 ? T(`${k.name}\n${k.bm}\n${pct(a.cfg ? a.cfg.kras[ki].weight : k.weight)}`, XS.tdb) : E(), T(`${it.en}\n${it.bm}`), ...sc.map(s => T(v === s.v ? '✔' : '', XS.tdc)), j === 0 ? Nn(c.kraScores[ki]) : E(XS.num)], Math.max(42, `${it.en}\n${it.bm}`.split('\n').reduce((n, l) => n + Math.ceil(l.length / 50), 0) * 13 + 6));
+    });
+    if (k.items.length > 1) { merges.push(`A${first}:A${rows.length}`, `${last}${first}:${last}${rows.length}`); }
+  });
+  add([]);
+  add([T(`Rating by HOD/HR (× ${pct(a.cfg ? a.cfg.hodWeight : cfg.hodWeight)})`, XS.tdb), ...blank(nc - 2), Nn(c.hod)]); span(rows.length, 0, nc - 2);
+  add([T(`Self Rating (× ${pct(a.cfg ? a.cfg.selfWeight : cfg.selfWeight)})`, XS.tdb), ...blank(nc - 2), Nn(c.self)]); span(rows.length, 0, nc - 2);
+  add([T('Final score', XS.tdb), ...blank(nc - 2), Nn(c.final, XS.numb)]); span(rows.length, 0, nc - 2);
+  const bs = cfg.bands.slice().sort((x, y) => y.min - x.min);
+  add([T('Rating', XS.tdb), E(), T(c.band ? c.band.name : '', XS.hi), ...blank(nc - 3, XS.hi)], 22); span(rows.length, 0, 1); span(rows.length, 2, nc - 1);
+  add([T('Bands: ' + bs.map((b, bi) => `${b.name} ${fmt(b.min)} – ${bi ? fmt(bs[bi - 1].min - 0.01) : '4.00'}`).join(' · '), XS.sub)]); span(rows.length, 0, nc - 1);
+  add([]);
+  const fit = (v, per, min) => Math.max(min, String(v || '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / per)), 0) * 13 + 6);
+  const box = (h, v, ht) => { add([T(h, XS.b)]); span(rows.length, 0, nc - 1); add([T(v || ''), ...blank(nc - 1)], fit(v, 120, ht)); span(rows.length, 0, nc - 1); };
+  box('Areas for Improvement', a.improve, 48); box('Trainings Required / Development Measures', a.training, 40); box('Employee Comments / Feedback', a.comments, 48);
+  add([T('Performance Improvement Plan (PIP)', XS.b)]); span(rows.length, 0, nc - 1);
+  add([T(`${a.pip === 'Required' ? '☒' : '☐'} Required   ${a.pip === 'Not Required' ? '☒' : '☐'} Not Required`), T('Commencement date: ' + dmy(a.pipDate)), T('Remarks: ' + (a.pipRemarks || '')), ...blank(nc - 3)], 30); span(rows.length, 2, nc - 1);
+  add([]);
+  add([T('Employee Signature\n\n\nName: ' + a.name + '\nDate:'), T('Superior/Assessor Signature\n\n\nName:\nDate:'), T('Head of Department Signature\n\n\nName:\nDepartment: ' + apprDept(a, doc) + '\nDate:'), ...blank(nc - 3)], 96);
+  span(rows.length, 2, nc - 1);
+  add([T('For Human Resource/Admin use: Received on: ____________   Received by: ______________________   Remarks: ______________________', XS.td), ...blank(nc - 1)], 30); span(rows.length, 0, nc - 1);
+  const s1 = {name: `${a.staff} ${a.name}`, cols: [24, 46, ...sc.map(() => 12.5), 9], rows, merges};
+  // target setting
+  const r2 = [], m2 = [];
+  const add2 = (r, ht) => { if (ht) r.ht = ht; r2.push(r); return r2.length; };
+  m2.push(`A${add2([{v: 'TARGET SETTING FOR NEW FINANCIAL YEAR', s: XS.title}], 22)}:E${r2.length}`);
+  m2.push(`A${add2([{v: `${a.name} (${a.staff}) · ${apprDept(a, doc)}`, s: XS.sub}])}:E${r2.length}`);
+  add2([]);
+  add2([T('Key Result Area', XS.th), T('Criteria', XS.th), T(`${a.year} score`, XS.th), T(`Target ${+a.year + 1}`, XS.th), T('How it will be measured / expectation', XS.th)], 30);
+  let n = 0;
+  cfg.kras.forEach(k => { const first = r2.length + 1; k.items.forEach((it, j) => { const idx = n++;
+    add2([j === 0 ? T(k.name, XS.tdb) : E(), T(`${it.en}\n${it.bm}`), T(N(a.scores[idx]) ?? '', XS.tdc), T(N((a.targetScores || [])[idx]) ?? '', XS.tdc), T((a.targets || [])[idx] || '')], Math.max(42, Math.ceil(String((a.targets || [])[idx] || '').length / 45) * 13 + 6)); });
+    if (k.items.length > 1) m2.push(`A${first}:A${r2.length}`); });
+  const t2 = apprCalc({...a, scores: a.targetScores || []});
+  add2([T('Weighted score (max 4.00)', XS.tdb), E(), Nn(c.hod), Nn(t2.hod, XS.numb), E()]); m2.push(`A${r2.length}:B${r2.length}`);
+  add2([]);
+  add2([T('Employee Signature\n\n\nName:\nDate:'), T('Superior/Assessor Signature\n\n\nName:\nDate:'), T('Head of Department Signature\n\n\nName:\nDate:'), E(), E()], 80); m2.push(`C${r2.length}:E${r2.length}`);
+  const s2 = {name: `${a.staff} target`, cols: [22, 46, 11, 11, 40], rows: r2, merges: m2};
+  return [s1, s2];
+}
+function excelAppraisal(a, doc) { saveBlob(xlsxBlob(apprSheets(a, doc)), `Appraisal ${a.year} ${a.staff} ${a.name}.xlsx`.replace(/[\\/:*?"<>|]/g, ' ')); }
 function printAppraisal(a, doc) {
   const cfg = apprCfg(); const c = apprCalc(a); let i = 0; const sg = a.sign || {};
   const rows = cfg.kras.map((k, ki) => k.items.map((it, j) => { const v = N(a.scores[i++]); return `<tr>${j === 0 ? `<td rowspan="${k.items.length}"><b>${esc(k.name)}</b><span class="bm">${esc(k.bm)}</span>${pct(a.cfg ? a.cfg.kras[ki].weight : k.weight)}</td>` : ''}<td>${esc(it.en)}<span class="bm">${esc(it.bm)}</span></td>${[4, 3, 2, 1].map(r => `<td class="c">${v === r ? '✔' : ''}</td>`).join('')}${j === 0 ? `<td class="n" rowspan="${k.items.length}">${fmt(c.kraScores[ki])}</td>` : ''}</tr>`; }).join('')).join('');
   const bs = cfg.bands.slice().sort((x, y) => y.min - x.min);
   outputDoc(letterhead('ANNUAL PERFORMANCE ASSESSMENT', 'Status: ' + (a.status || 'Draft')) + `
-  <table><tr><td><b>Name:</b> ${esc(a.name)}</td><td><b>Employee ID:</b> ${esc(a.staff)}</td></tr><tr><td><b>Position:</b> ${esc(a.position)}</td><td><b>Department:</b> ${esc(deptName(doc.dept === 'SUP' ? (S.docs.staff[a.staff] || {data: {}}).data.dept || doc.dept : doc.dept))}</td></tr><tr><td><b>Immediate Superior:</b> ${esc(a.superior)}</td><td><b>Assessment Period:</b> ${esc(a.period)}</td></tr></table>
+  <table><tr><td><b>Name:</b> ${esc(a.name)}</td><td><b>Employee ID:</b> ${esc(a.staff)}</td></tr><tr><td><b>Position:</b> ${esc(a.position)}</td><td><b>Department:</b> ${esc(apprDept(a, doc))}</td></tr><tr><td colspan="2"><b>Assessment Period:</b> ${esc(a.period)}</td></tr></table>
   <table><tr><th>Key Results Area</th><th>Assessment Criteria</th>${cfg.scale.map(s => `<th class="c" style="width:58px">${s.v}<br><span style="font-weight:400;font-size:9.5px">${esc(s.en)}</span></th>`).join('')}<th class="n">Score</th></tr>${rows}</table>
   <table><tr><td>Rating by HOD/HR (× ${pct(a.cfg ? a.cfg.hodWeight : cfg.hodWeight)})</td><td class="n">${c.hod === null ? '' : fmt(c.hod)}</td><td>Self Rating (× ${pct(a.cfg ? a.cfg.selfWeight : cfg.selfWeight)})</td><td class="n">${c.self === null ? '' : fmt(c.self)}</td><td><b>Final score</b></td><td class="n"><b>${c.final === null ? '' : fmt(c.final)}</b></td></tr></table>
   <table><tr>${bs.map((b, bi) => `<td class="c" style="${c.band && c.band.name === b.name ? 'background:#ece4f8;font-weight:700' : ''}">${c.band && c.band.name === b.name ? '✔ ' : ''}${esc(b.name)}<br>${fmt(b.min)} – ${bi ? fmt(bs[bi - 1].min - 0.01) : '4.00'}</td>`).join('')}</tr></table>
@@ -687,7 +794,7 @@ function printAppraisal(a, doc) {
   <h4>Trainings Required / Development Measures</h4><table><tr><td style="height:30px">${esc(a.training).replace(/\n/g, '<br>')}</td></tr></table>
   <h4>Employee Comments / Feedback</h4><table><tr><td style="height:40px">${esc(a.comments).replace(/\n/g, '<br>')}</td></tr></table>
   <h4>Performance Improvement Plan (PIP)</h4><table><tr><td>${a.pip === 'Required' ? '☒' : '☐'} Required &nbsp; ${a.pip === 'Not Required' ? '☒' : '☐'} Not Required</td><td>Commencement date: ${dmy(a.pipDate)}</td><td>Remarks: ${esc(a.pipRemarks)}</td></tr></table>
-  <table class="sig"><tr><td>Employee Signature<br><br><br>Name: ${esc(a.name)}<br>Date:</td><td>Superior/Assessor Signature<br><br><br>Name: ${esc(a.superior)}<br>Date:</td><td>Head of Department Signature<br><br><br>Name:<br>Date:</td></tr></table>
+  <table class="sig"><tr><td>Employee Signature<br><br><br>Name: ${esc(a.name)}<br>Date:</td><td>Superior/Assessor Signature<br><br><br>Name:<br>Date:</td><td>Head of Department Signature<br><br><br>Name:<br>Department: ${esc(apprDept(a, doc))}<br>Date:</td></tr></table>
   <table><tr><td><b>For Human Resource/Admin use</b> – Received on: ____________ &nbsp; Received by: ______________________ &nbsp; Remarks: ______________________</td></tr></table>
   <div style="page-break-before:always"></div>${letterhead('TARGET SETTING FOR NEW FINANCIAL YEAR', a.name)}
   <table><tr><th>Key Result Area</th><th>Criteria</th><th class="c">${esc(a.year)} score</th><th class="c">Target ${esc(+a.year + 1)}</th><th>How it will be measured / expectation</th></tr>${(() => { let n = 0; return cfg.kras.map(k => k.items.map((it, j) => { const idx = n++; return `<tr>${j === 0 ? `<td rowspan="${k.items.length}"><b>${esc(k.name)}</b></td>` : ''}<td>${esc(it.en)}<span class="bm">${esc(it.bm)}</span></td><td class="c">${N(a.scores[idx]) ?? ''}</td><td class="c"><b>${N((a.targetScores || [])[idx]) ?? ''}</b></td><td>${esc((a.targets || [])[idx])}</td></tr>`; }).join('')).join(''); })()}
@@ -1702,7 +1809,8 @@ function buildReport() {
   if (RP.type === 'appr-summary' || RP.type === 'appr-forms') {
     const list = Object.values(S.docs.appraisal).filter(d => +d.data.year === +RP.year && deptOK(d.dept) && (!RP.status || d.data.status === RP.status))
       .sort((a, b) => (a.dept + a.data.name).localeCompare(b.dept + b.data.name));
-    if (RP.type === 'appr-forms') { const ok = list.filter(d => d.data.status === 'Approved'); return {title: `Appraisal forms ${RP.year}`, sub: `${deptLabel} · ${ok.length} approved form(s)` + (list.length > ok.length ? ` · ${list.length - ok.length} not yet approved (not printed)` : ''), batch: () => ok.forEach(d => printAppraisal(d.data, d)), count: ok.length}; }
+    if (RP.type === 'appr-forms') { const ok = list.filter(d => d.data.status === 'Approved'); return {title: `Appraisal forms ${RP.year}`, sub: `${deptLabel} · ${ok.length} approved form(s)` + (list.length > ok.length ? ` · ${list.length - ok.length} not yet approved (not printed)` : ''), batch: () => ok.forEach(d => printAppraisal(d.data, d)), count: ok.length,
+      xlsx: () => saveBlob(xlsxBlob(ok.flatMap(d => apprSheets(d.data, d))), `Appraisal forms ${RP.year} ${deptLabel}.xlsx`)}; }
     const rows = list.map(d => ({d, c: apprCalc(d.data)}));
     const byDept = {}; rows.forEach(r => { (byDept[r.d.dept] = byDept[r.d.dept] || []).push(r); });
     const bandCount = b => rows.filter(r => r.c.band && r.c.band.name === b.name).length;
@@ -1812,7 +1920,7 @@ VIEWS.reports = function () {
     ${statusOpts ? `<label class="f"><span>${t('Status')}</span><select class="in" id="rStatus">${statusOpts.map(o => `<option value="${o}" ${RP.status === o ? 'selected' : ''}>${o === 'action' ? 'Needs action only' : RP.type.startsWith('claim') ? {Paid: 'Paid in this month', Approved: 'Approved, waiting for payment (any month)', Submitted: 'Submitted in this month'}[o] : o || t('All')}</option>`).join('')}</select></label>` : ''}
   </div>
   ${kind === 'period' ? `<div class="row small" style="margin:-4px 0 10px"><span class="muted">Quick pick:</span>${[['This month', todayISO().slice(0, 7), todayISO().slice(0, 7)], ['This year', thisYear + '-01', thisYear + '-12'], ['Last year', (thisYear - 1) + '-01', (thisYear - 1) + '-12'], ['FY ' + thisYear + ' (Jul–Jun)', (thisYear - 1) + '-07', thisYear + '-06']].map(([l, f, to]) => `<button class="btn sm" data-qp="${f}|${to}">${l}</button>`).join('')}</div>` : ''}
-  <div class="row"><button class="btn p" id="rPrint">⎙ ${t('Print')}${r.batch ? ` (${r.count})` : ''}</button>${r.csv ? `<button class="btn" id="rCsv">${t('Export CSV')}</button>` : ''}<span class="small muted">${r.batch ? 'Each form prints on its own page.' : 'Tip: in the print window choose “Save as PDF” to keep a copy.'}</span></div></div>
+  <div class="row"><button class="btn p" id="rPrint">⎙ ${t('Print')}${r.xlsx ? ' / PDF' : ''}${r.batch ? ` (${r.count})` : ''}</button>${r.xlsx ? `<button class="btn" id="rXls">⬇ Excel${r.batch ? ` (${r.count})` : ''}</button>` : ''}${r.csv ? `<button class="btn" id="rCsv">${t('Export CSV')}</button>` : ''}<span class="small muted">${r.batch ? 'Each form prints on its own page.' : 'Tip: in the print window choose “Save as PDF” to keep a copy.'}</span></div></div>
   <div class="card"><h3>Preview <small>· ${esc(r.title)} · ${esc(r.sub)}</small></h3>${r.batch ? `<div class="muted">${esc(r.sub)}. ${r.count} form(s) will print, each starting on a new page.</div>` : `<div class="tbl-wrap" style="padding:10px;max-height:65vh"><div class="rp-prev">${r.html}</div></div>`}</div>`;
   const set = (id, k) => { const el = $('#' + id); if (el) el.onchange = e => { RP[k] = e.target.value; if (k === 'type') RP.status = ''; render(); }; };
   set('rType', 'type'); set('rYear', 'year'); set('rMonth', 'month'); set('rFrom', 'from'); set('rTo', 'to'); set('rDept', 'dept'); set('rStatus', 'status');
@@ -1823,6 +1931,7 @@ VIEWS.reports = function () {
     if (x.batch) { if (!x.count) { toast('Nothing to print for this selection'); return; } CAPTURE = []; try { x.batch(); } finally { const pages = CAPTURE; CAPTURE = null; outputDoc((x.landscape ? '<style>@page{size:A4 landscape}</style>' : '') + pages.map((p, i) => `<div style="${i ? 'page-break-before:always' : ''}">${p}</div>`).join(''), x.title); } return; }
     outputDoc((x.landscape ? '<style>@page{size:A4 landscape}</style>' : '') + letterhead(x.title, x.sub + ' · printed ' + dmy(todayISO())) + x.html + `<table class="sig"><tr><td>Prepared by<br><br><br>Name / Date:</td><td>Checked by<br><br><br>Name / Date:</td><td>Approved by<br><br><br>Name / Date:</td></tr></table>`, x.title);
   };
+  const xl = $('#rXls'); if (xl) xl.onclick = () => { const x = buildReport(); if (x.batch && !x.count) { toast('Nothing to export for this selection'); return; } x.xlsx(); };
   const c = $('#rCsv'); if (c) c.onclick = () => { const x = buildReport(); downloadCSV(x.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv', x.csv); };
 };
 
