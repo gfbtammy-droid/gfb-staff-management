@@ -1977,7 +1977,7 @@ function claimDialog(id) {
       if (!on) return;
       if (!bills.length && c.receipt) bills = [{path: c.receipt, name: c.receiptName || '', date: q('#clDate').value || c.expenseDate || '', amount: +q('#clAmt').value || +c.amount || null}];
       if (!claimantEdit) { renderBills(); return; }
-      q('#clMer').value = 'PETROL'; q('#clDesc').value = 'petrol'; q('#clRno').value = '';
+      q('#clMer').value = 'PETROL'; q('#clDesc').value = 'petrol'; q('#clRno').value = ''; if (!q('#clPur').value.trim()) q('#clPur').value = 'PETROL';
       const ds = bills.map(b => b.date).filter(Boolean).sort();
       q('#clDate').value = ds.length ? monthEnd(ds[ds.length - 1]) : '';
       const tot = bills.reduce((a, b) => a + (+b.amount || 0), 0);
